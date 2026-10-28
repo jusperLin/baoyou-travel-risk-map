@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1000" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#e8f5ff"/><stop offset=".55" stop-color="#d1e8ff"/><stop offset="1" stop-color="#eef8ff"/></linearGradient>
+    <linearGradient id="mountain" x2="0" y2="1"><stop stop-color="#5baddb"/><stop offset="1" stop-color="#bfdef1"/></linearGradient>
+    <linearGradient id="near" x2="0" y2="1"><stop stop-color="#377b9f"/><stop offset="1" stop-color="#8dbed5"/></linearGradient>
+    <linearGradient id="fade"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="cloud"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="mist"><feGaussianBlur stdDeviation="5"/></filter>
+    <g id="cloudbank" fill="#fff"><ellipse rx="145" ry="35"/><ellipse cx="-54" cy="-18" rx="51" ry="38"/><ellipse cx="6" cy="-38" rx="62" ry="49"/><ellipse cx="77" cy="-10" rx="64" ry="33"/></g>
+    <g id="tree"><path d="M0 0V47" stroke="#548da7" stroke-width="4"/><path d="M0-20-15 10-8 10-22 28H22L8 10H15Z" fill="#518da8"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1440v1000H0z"/>
+  <ellipse cx="570" cy="380" rx="880" ry="510" fill="url(#light)"/>
+  <g opacity=".64" filter="url(#cloud)"><use href="#cloudbank" x="100" y="390"/><use href="#cloudbank" x="1350" y="620"/><use href="#cloudbank" x="1060" y="65"/><use href="#cloudbank" x="90" y="720"/></g>
+  <g opacity=".3"><use href="#cloudbank" x="-25" y="390"/><use href="#cloudbank" x="1470" y="580"/></g>
+  <path d="M165 310C50 145 465 188 872 75" stroke="#87c3fa" stroke-width="2" stroke-dasharray="7 9" opacity=".36"/>
+  <g transform="translate(870 76) rotate(-18)" fill="#78bbef" opacity=".48"><path d="m-46 0 40-5 18-38 9-1-7 38 34 3c14 1 18 6 4 9L13 9 0 34-8 35-4 8-32 5-44 17-51 15-44 2Z"/><path d="M-5-5 11-34 7-3Z" fill="#d9f0ff"/></g>
+  <path d="M0 879 71 831 119 852 195 790 224 814 277 800 321 851 371 823 410 845 481 795 550 847 597 830 674 877 733 851 779 881 844 865 940 921 1030 899 1130 940 1230 914 1340 945 1440 917V1000H0Z" fill="#b3d8f1" opacity=".65"/>
+  <path d="m0 902 73-48 78 43 69-27 92 39 64-16 81 24 76-49 74 55 69-18 64 38 81-20 87 31 86-23 66 31 78-12 88 35 92-17 127 45H0Z" fill="url(#mountain)" opacity=".64"/>
+  <path d="m0 893 40-13 22-28 24 17 25-44 30 27 31-8 20 46 39-6 44 36 49 12 18 27 63 11 47 26H0Z" fill="url(#near)" opacity=".86"/>
+  <g opacity=".68"><use href="#tree" transform="translate(33 900) scale(1.2)"/><use href="#tree" transform="translate(65 900) scale(.8)"/><use href="#tree" transform="translate(90 913)"/><use href="#tree" transform="translate(264 940) scale(.8)"/><use href="#tree" transform="translate(296 947) scale(.65)"/><use href="#tree" transform="translate(315 947) scale(.5)"/></g>
+  <g transform="translate(167 881)">
+    <path d="M-39 73H39L48 79H-48Z" fill="#e8f4f6"/><path d="M-27 21H27V73H-27Z" fill="#d29c79"/>
+    <path d="M-20 40V73M0 40V73M20 40V73" stroke="#8a796c" stroke-width="4"/><path d="M-15 3H15V24H-15Z" fill="#dfb594"/>
+    <path d="M-46 24C-25 22-10 13 0 7 10 13 25 22 46 24L37 30H-37Z" fill="#367b9c"/><path d="M-34 4C-17 1-7-5 0-12 7-5 17 1 34 4L26 9H-26Z" fill="#427f99"/>
+    <path d="M-50 44C-29 41-13 34 0 27 13 34 29 41 50 44L40 49H-40Z" fill="#337591"/><path d="M0-21V-10" stroke="#5995ac" stroke-width="2"/>
+    <path d="M-31 57H31M-31 68H31" stroke="#f0d6b6" stroke-width="3"/>
+  </g>
+  <path d="M0 974C220 966 425 979 750 970S1200 965 1440 975V1000H0Z" fill="#d5eafa"/>
+  <path d="M110 983H524M227 988H658M53 990H202M629 978H880" stroke="#93c2de" stroke-opacity=".4"/>
+  <ellipse cx="911" cy="933" rx="600" ry="49" fill="#eff8ff" opacity=".73" filter="url(#cloud)"/>
+  <path d="M0 833H1440V880H0Z" fill="url(#fade)" opacity=".8" filter="url(#mist)"/>
+</svg>

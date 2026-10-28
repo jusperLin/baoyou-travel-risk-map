@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { paginateClaims, querySchema, summarize } from '../server/queries.js';
+import { createApp } from '../server/app.js';
+import { registry, createDemoSnapshot, createDemoWeather, today, offsetDate } from '../server/data.js';
+import type { Snapshot } from '../shared/types.js';
+
+const fixture: Snapshot = { updatedAt: '2026-09-18T06:00:00+08:00', source: 'test', claims: [
+  { id: 'DEMO-A', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-01', paidFen: 120001 },
+  { id: 'DEMO-B', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 999900 },
+  { id: 'DEMO-C', districtCode: '330106', type: '行程延误', occurredOn: '2026-09-02', paidFen: 80000 },
+  { id: 'DEMO-D', districtCode: '110101', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 30000 },
+  { id: 'DEMO-E', districtCode: '330106', type: '意外医疗', occurredOn: '2026-08-31', paidFen: 50000 },
+] };
+const base = { start: '2026-09-01', end: '2026-09-17' };
+
+test('amounts reconcile across national, province, city and district levels without counting outside dates', () => {
+  const national = summarize(fixture, registry, querySchema.parse(base));
+  assert.equal(national.totalPaidFen, 1229901);
+  assert.equal(national.regions.reduce((sum, r) => sum + (r.paidFen ?? 0), 0), national.totalPaidFen);
+  assert.equal(national.coveredDistricts, 2);
+  const province = summarize(fixture, registry, querySchema.parse({ ...base, province: '330000' }));
+  const city = summarize(fixture, registry, querySchema.parse({ ...base, province: '330000', city: '330100' }));
+  assert.equal(province.totalPaidFen, national.regions.find(r => r.adcode === '330000')!.paidFen);
+  assert.equal(city.totalPaidFen, province.regions.find(r => r.adcode === '330100')!.paidFen);
+  assert.equal(city.regions.find(r => r.adcode === '330106')!.paidFen, 1199901);
+});
+test('district list respects type/date, sorts by numeric amount and paginates with stable order', () => {
+  const query = querySchema.parse({ ...base, district: '330106', type: '意外医疗', pageSize: 1 });
+  const first = paginateClaims(fixture, registry, query);
+  const second = paginateClaims(fixture, registry, { ...query, page: 2 });
+  assert.equal(first.total, 2); assert.equal(first.totalPaidFen, 1119901);
+  assert.equal(first.items[0].id, 'DEMO-B'); assert.equal(second.items[0].id, 'DEMO-A');
+  assert.deepEqual(Object.keys(first.items[0]).sort(), ['districtCode', 'id', 'occurredOn', 'paidFen', 'type']);
+});
+test('summary cards follow claim type, count denials and do not invent an exposure rate', () => {
+  const snapshot: Snapshot = { ...fixture, claims: [
+    ...fixture.claims,
+    { id: 'DEMO-DEATH', districtCode: '330106', type: '身故', occurredOn: '2026-09-03', paidFen: 0, decision: 'denied' },
+  ] };
+  const summary = summarize(snapshot, registry, querySchema.parse({ ...base, type: '身故', province: '330000' }));
+  assert.equal(summary.totalCount, 1);
+  assert.equal(summary.totalDeniedCount, 1);
+  assert.equal(summary.totalExposure, 0);
+  assert.equal(summary.accidentRate, null);
+  assert.equal(summary.type, '身故');
+  assert.equal(summary.regions.find(region => region.adcode === '330100')?.deniedCount, 1);
+});
+test('municipalities expose districts directly, no invented city layer', () => {
+  const summary = summarize(fixture, registry, querySchema.parse({ ...base, province: '110000' }));
+  assert(summary.regions.length > 0); assert(summary.regions.every(r => r.level === 'district'));
+  assert.equal(summary.totalPaidFen, 30000);
+});
+test('invalid dates, reversed ranges, unknown types and unbounded pages are rejected', () => {
+  for (const patch of [{ start: '2026-02-30' }, { start: '2026-10-01' }, { type: 'X' }, { page: 0 }, { pageSize: 999 }, { district: '../secret' }]) {
+    assert.equal(querySchema.safeParse({ ...base, ...patch }).success, false);
+  }
+});
+test('no records is zero rather than fabricated statistics', () => {
+  const empty = summarize(fixture, registry, querySchema.parse({ start: '2000-01-01', end: '2000-01-02' }));
+  assert.equal(empty.totalCount, 0); assert.equal(empty.totalPaidFen, 0); assert(empty.regions.every(r => r.count === 0));
+});
+test('all generated claims map to real district identifiers and remain stable for the demo day', () => {
+  const snapshot = createDemoSnapshot();
+  const codes = new Set(registry.districts.map(d => d.adcode));
+  assert(snapshot.claims.length > 1000);
+  assert(snapshot.claims.every(c => codes.has(c.districtCode || '') && c.id.startsWith('DEMO-') && Number.isSafeInteger(c.paidFen)));
+  assert.deepEqual(snapshot, createDemoSnapshot());
+});
+test('weather forecast is seven consecutive days, has a named mock source and independent warning validity', () => {
+  const weather = createDemoWeather('330100');
+  assert.equal(weather.days.length, 7); assert.match(weather.source, /虚拟/);
+  assert.deepEqual(weather.days.map(d => d.date), Array.from({ length: 7 }, (_, i) => offsetDate(today, i)));
+  assert(weather.warnings.every(w => w.cityCode === '330100' && w.expiresAt > w.issuedAt));
+  assert(weather.days.every(d => d.max >= d.min));
+});
+test('demo refuses production launch; does not pretend to authenticate', async () => {
+  const original = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try { assert.throws(() => createApp(), /Demo-only/); } finally { process.env.NODE_ENV = original; }
+  process.env.NODE_ENV = 'test';
+  const server = createApp().listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.on('listening', resolve));
+    const port = (server.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+    const session = await (await fetch(`${baseUrl}/session`)).json();
+    assert.equal(session.authenticated, false); assert.equal(session.mode, 'demo');
+    const invalid = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&district=000000`);
+    assert.equal(invalid.status, 400); assert.equal(invalid.headers.get('cache-control'), 'no-store');
+    const mismatch = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&province=110000&district=330106`);
+    assert.equal(mismatch.status, 400);
+    const allWarnings = createDemoWeather().warnings;
+    for (const code of ['330000', '330100', '330106', '110000', '110101']) {
+      const response = await fetch(`${baseUrl}/weather?city=${code}`);
+      assert.equal(response.status, 200);
+      const weather = await response.json();
+      assert.equal(weather.cityCode, code);
+      assert.equal(weather.days.length, 7);
+      assert.deepEqual(weather.warnings, allWarnings.filter(w => [w.provinceCode, w.cityCode, w.districtCode].includes(code)));
+    }
+    assert.equal((await fetch(`${baseUrl}/weather?city=000000`)).status, 404);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); process.env.NODE_ENV = original; }
+});

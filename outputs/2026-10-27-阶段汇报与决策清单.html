@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>旅行风险地图｜阶段汇报与决策清单</title>
+  <style>
+    :root {
+      --ink: #223638;
+      --muted: #607172;
+      --line: #d7dfdc;
+      --paper: #f4f7f5;
+      --white: #ffffff;
+      --green: #176c59;
+      --green-soft: #e4f1ec;
+      --blue: #3c788a;
+      --blue-soft: #e7f1f4;
+      --amber: #a96b1d;
+      --amber-soft: #fbf0dc;
+      --red: #a64b3e;
+      --red-soft: #f8e9e5;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+    }
+    a { color: var(--green); text-underline-offset: 3px; }
+    a:hover { color: #0e4f41; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 3px solid #2f8b72; outline-offset: 3px; }
+    .masthead {
+      background: var(--white);
+      border-bottom: 1px solid var(--line);
+    }
+    .masthead-inner, main, .footer-inner {
+      width: min(1200px, calc(100% - 48px));
+      margin: 0 auto;
+    }
+    .masthead-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+    .brand img {
+      width: 112px;
+      height: auto;
+      display: block;
+      flex: 0 0 auto;
+    }
+    .brand-copy { border-left: 1px solid var(--line); padding-left: 14px; }
+    .brand-copy strong { display: block; font-size: 14px; line-height: 1.35; }
+    .brand-copy span { color: var(--muted); font-size: 11px; }
+    .head-actions { display: flex; align-items: center; gap: 16px; }
+    .doc-status {
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .doc-status::before {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin-right: 7px;
+      border-radius: 50%;
+      background: #2c9473;
+      vertical-align: 1px;
+    }
+    .print-button {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--white);
+      color: var(--ink);
+      padding: 7px 12px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .print-button:hover { border-color: var(--green); color: var(--green); }
+    main { padding: 34px 0 76px; }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .meta-row span + span::before { content: "/"; color: #9aa8a4; margin-right: 10px; }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 38px;
+      align-items: end;
+      padding: 0 0 28px;
+      border-bottom: 2px solid var(--ink);
+    }
+    .eyebrow {
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+    }
+    h1 {
+      max-width: 780px;
+      margin: 8px 0 12px;
+      color: var(--ink);
+      font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.24;
+    }
+    .hero p { max-width: 780px; margin: 0; color: #475b5c; font-size: 16px; }
+    .hero-decision {
+      padding: 16px 18px 17px;
+      border-left: 4px solid var(--amber);
+      background: var(--amber-soft);
+    }
+    .hero-decision small {
+      color: var(--amber);
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+    .hero-decision strong { display: block; font-size: 15px; line-height: 1.55; }
+    .hero-decision span { color: #6e604b; display: block; margin-top: 7px; font-size: 12px; }
+    .contents {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .contents a { color: var(--muted); text-decoration: none; }
+    .contents a:hover { color: var(--green); text-decoration: underline; }
+    .state-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin: 20px 0 30px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: var(--white);
+    }
+    .state {
+      position: relative;
+      min-height: 88px;
+      padding: 15px 18px 14px;
+      border-right: 1px solid var(--line);
+    }
+    .state:last-child { border-right: 0; }
+    .state .label { display: block; color: var(--muted); font-size: 11px; }
+    .state strong { display: block; margin-top: 3px; font-size: 15px; }
+    .state small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .state.done strong { color: var(--green); }
+    .state.partial strong { color: var(--amber); }
+    .state.pending strong { color: var(--red); }
+    section { scroll-margin-top: 18px; }
+    .section { margin-top: 42px; }
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--ink);
+    }
+    .section-head h2 { margin: 0; font-size: 22px; line-height: 1.35; }
+    .section-head p { margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
+    .thesis {
+      display: grid;
+      grid-template-columns: 165px 1fr;
+      gap: 22px;
+      padding: 20px 22px;
+      border: 1px solid #b5ccc3;
+      background: var(--green-soft);
+      border-radius: var(--radius);
+    }
+    .thesis-label { color: var(--green); font-size: 12px; font-weight: 800; }
+    .thesis p { margin: 0; font-size: 15px; }
+    .thesis strong { color: #124f42; }
+    .decision-list { border-top: 1px solid var(--line); }
+    .decision-row {
+      display: grid;
+      grid-template-columns: 56px minmax(180px, 0.85fr) minmax(240px, 1.25fr) minmax(240px, 1fr);
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+      align-items: start;
+    }
+    .decision-number {
+      color: var(--green);
+      font-family: Georgia, serif;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .decision-row h3 { margin: 0 0 5px; font-size: 15px; line-height: 1.45; }
+    .decision-row p { margin: 0; color: var(--muted); font-size: 12px; }
+    .decision-row .recommendation { color: var(--ink); }
+    .decision-row .ask {
+      padding-left: 14px;
+      border-left: 2px solid #d1a04f;
+    }
+    .col-label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .3px;
+    }
+    .evidence-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 26px;
+    }
+    .evidence-block { border-top: 3px solid var(--green); padding-top: 12px; }
+    .evidence-block.wait { border-color: var(--red); }
+    .evidence-block h3 { margin: 0 0 10px; font-size: 16px; }
+    .evidence-block ul { margin: 0; padding-left: 19px; }
+    .evidence-block li { margin: 5px 0; font-size: 13px; }
+    .evidence-block li span { color: var(--muted); }
+    .data-snapshot {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin-top: 19px;
+      border: 1px solid var(--line);
+      background: var(--white);
+      border-radius: var(--radius);
+    }
+    .snapshot-cell { padding: 15px 17px; border-right: 1px solid var(--line); }
+    .snapshot-cell:last-child { border-right: 0; }
+    .snapshot-cell strong {
+      display: block;
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 26px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .snapshot-cell span { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .note {
+      margin-top: 11px;
+      padding: 10px 13px;
+      color: #685a43;
+      background: var(--amber-soft);
+      border-left: 3px solid #c48a36;
+      font-size: 11px;
+    }
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin: 18px 0 0;
+      border: 1px solid var(--line);
+      background: var(--white);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .flow-step {
+      position: relative;
+      min-height: 102px;
+      padding: 14px 17px;
+      border-right: 1px solid var(--line);
+    }
+    .flow-step:last-child { border-right: 0; }
+    .flow-step b { display: block; color: var(--green); font-size: 13px; }
+    .flow-step span { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .scroll-table { overflow-x: auto; border-top: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); background: #ebf0ed; font-size: 11px; font-weight: 800; }
+    td { font-size: 12px; }
+    td strong { display: block; font-size: 12px; }
+    td small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .data-table { min-width: 780px; }
+    .tech-table { min-width: 860px; }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .pill.green { color: var(--green); background: var(--green-soft); }
+    .pill.amber { color: var(--amber); background: var(--amber-soft); }
+    .pill.red { color: var(--red); background: var(--red-soft); }
+    .subheading { margin: 21px 0 8px; font-size: 15px; }
+    .schedule-table { min-width: 740px; }
+    .schedule-table td:first-child { width: 21%; font-weight: 700; }
+    .schedule-table td:nth-child(2) { width: 16%; white-space: nowrap; color: var(--green); font-weight: 700; }
+    .schedule-table td:last-child { color: var(--muted); }
+    .total-time {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 16px 18px;
+      margin-top: 12px;
+      color: var(--white);
+      background: var(--ink);
+      border-radius: var(--radius);
+    }
+    .total-time strong { font-size: 18px; }
+    .total-time span { color: #c2d2cc; font-size: 12px; }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+    }
+    .metric {
+      min-height: 116px;
+      padding: 13px 15px;
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .metric b { display: block; font-size: 13px; }
+    .metric strong { display: block; margin-top: 5px; color: var(--green); font-size: 14px; }
+    .metric span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .approval-sheet {
+      border-top: 1px solid var(--line);
+    }
+    .approval {
+      display: grid;
+      grid-template-columns: 32px 155px minmax(230px, 1fr) 200px;
+      gap: 13px;
+      align-items: center;
+      min-height: 69px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .approval-index { color: var(--green); font-family: Georgia, serif; font-weight: 700; }
+    .approval b { font-size: 13px; }
+    .approval p { margin: 0; color: var(--muted); font-size: 11px; }
+    .sign-line { height: 25px; border-bottom: 1px solid #9eaaa6; color: #82908c; font-size: 10px; }
+    .sources {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 14px 0 0;
+      margin-top: 30px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .source-note { flex-basis: 100%; }
+    .footer {
+      border-top: 1px solid var(--line);
+      background: var(--white);
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 15px 0;
+      color: var(--muted);
+      font-size: 10px;
+    }
+    @media (max-width: 820px) {
+      .masthead-inner, main, .footer-inner { width: min(100% - 32px, 680px); }
+      .hero { grid-template-columns: 1fr; gap: 17px; }
+      .hero-decision { max-width: none; }
+      .decision-row { grid-template-columns: 42px 1fr 1fr; }
+      .decision-row .ask { grid-column: 2 / -1; }
+      .data-snapshot { grid-template-columns: 1fr 1fr; }
+      .snapshot-cell:nth-child(2) { border-right: 0; }
+      .snapshot-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .flow { grid-template-columns: 1fr 1fr; }
+      .flow-step:nth-child(2) { border-right: 0; }
+      .flow-step:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .approval { grid-template-columns: 30px 140px 1fr; }
+      .sign-line { grid-column: 2 / -1; }
+    }
+    @media (max-width: 560px) {
+      .masthead-inner { min-height: 64px; gap: 10px; }
+      .brand { gap: 9px; }
+      .brand img { width: 88px; }
+      .brand-copy { padding-left: 9px; }
+      .brand-copy strong { font-size: 11px; }
+      .brand-copy span, .doc-status { display: none; }
+      .head-actions { margin-left: auto; }
+      .print-button { min-height: 34px; padding: 6px 9px; }
+      main { padding-top: 24px; }
+      h1 { font-size: 30px; }
+      .hero p { font-size: 14px; }
+      .meta-row { flex-wrap: wrap; }
+      .contents { gap: 7px 12px; }
+      .state-strip { grid-template-columns: 1fr 1fr; }
+      .state:nth-child(2) { border-right: 0; }
+      .state:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+      .section { margin-top: 33px; }
+      .section-head { display: block; }
+      .section-head p { margin-top: 5px; text-align: left; }
+      .section-head h2 { font-size: 19px; }
+      .thesis { grid-template-columns: 1fr; gap: 5px; padding: 15px; }
+      .decision-row { grid-template-columns: 32px 1fr; gap: 7px 10px; }
+      .decision-row .recommendation, .decision-row .ask { grid-column: 2; }
+      .decision-row .ask { margin-top: 1px; }
+      .evidence-grid { grid-template-columns: 1fr; gap: 20px; }
+      .flow { grid-template-columns: 1fr; }
+      .flow-step { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+      .flow-step:last-child { border-bottom: 0; }
+      .metric-grid { grid-template-columns: 1fr 1fr; }
+      .metric { min-height: 130px; }
+      .total-time { display: block; }
+      .total-time span { display: block; margin-top: 4px; }
+      .approval { grid-template-columns: 26px 1fr; gap: 4px 9px; padding: 12px 0; }
+      .approval p, .sign-line { grid-column: 2; }
+      .footer-inner { display: block; }
+      .footer-inner span { display: block; margin-top: 4px; }
+    }
+    @media print {
+      @page { size: A4; margin: 14mm 13mm; }
+      body { background: #fff; font-size: 10pt; }
+      .masthead-inner, main, .footer-inner { width: 100%; }
+      .masthead-inner { min-height: 52px; }
+      .print-button, .contents { display: none; }
+      main { padding: 18px 0 28px; }
+      .hero { grid-template-columns: 1fr 245px; gap: 20px; }
+      h1 { font-size: 27px; }
+      .hero p { font-size: 11pt; }
+      .section { margin-top: 27px; break-inside: auto; }
+      .section-head, .decision-row, .evidence-block, .flow-step, .metric, .approval { break-inside: avoid; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+      thead { display: table-header-group; }
+      .section-head h2 { font-size: 17px; }
+      .decision-row { grid-template-columns: 36px 1fr 1.2fr 1fr; gap: 10px; break-inside: avoid; }
+      .data-snapshot, .flow, .metric-grid, .approval-sheet { break-inside: avoid; }
+      .scroll-table { overflow: visible; }
+      .data-table, .tech-table, .schedule-table { min-width: 0; }
+      th, td { padding: 7px 8px; }
+      .footer-inner { padding: 10px 0; }
+      a { color: inherit; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <img src="../public/brand/baoyou-logo.png" alt="保游网">
+        <div class="brand-copy">
+          <strong>旅行风险地图</strong>
+          <span>阶段汇报 · 决策清单</span>
+        </div>
+      </div>
+      <div class="head-actions">
+        <span class="doc-status">内部决策材料</span>
+        <button class="print-button" type="button" onclick="window.print()">打印 / 导出 PDF</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="meta-row">
+      <span>汇报日期：2026-10-27</span>
+      <span>项目周期估算：8–12 周</span>
+      <span>依据：项目资料截至 2026-10-26</span>
+    </div>
+    <section class="hero" id="overview">
+      <div>
+        <div class="eyebrow">BAOYOU · TRAVEL RISK MAP</div>
+        <h1>从可演示原型，进入受控生产准备</h1>
+        <p>交互原型和本机理赔数据验证已完成，商业版的数据批次、权限隔离和省级汇总保护代码已具备。当前关键工作转为业务口径签字、公司 SSO 与 PostgreSQL 联调、数据复核、授权和内部灰度；尚无公司生产环境验收证据。</p>
+      </div>
+      <aside class="hero-decision">
+        <small>本次建议请领导确认</small>
+        <strong>首发仅做内部灰度：大陆 31 省、完整批次、按报案日期、案件件数汇总。</strong>
+        <span>不开放案件明细、城市/区县下钻、天气演示或“出险概率”结论；金额等待财务口径批准。</span>
+      </aside>
+    </section>
+
+    <nav class="contents" aria-label="目录">
+      <a href="#decisions">领导确认</a>
+      <a href="#progress">进展与样本</a>
+      <a href="#scope">首发边界</a>
+      <a href="#data">数据维度</a>
+      <a href="#technology">技术选择</a>
+      <a href="#timeline">周期计划</a>
+      <a href="#metrics">验收指标</a>
+      <a href="#approval">确认记录</a>
+    </nav>
+
+    <div class="state-strip" aria-label="项目阶段状态">
+      <div class="state done"><span class="label">产品原型</span><strong>已完成</strong><small>地图交互、筛选、下钻及移动端</small></div>
+      <div class="state partial"><span class="label">真实数据验证</span><strong>本机试点</strong><small>脱敏快照，可对账；未接公司系统</small></div>
+      <div class="state done"><span class="label">商业版工程</span><strong>代码已建</strong><small>固定口径、权限隔离及批次复核</small></div>
+      <div class="state pending"><span class="label">生产与发布</span><strong>待外部联调</strong><small>SSO、生产库、授权、部署均未验收</small></div>
+    </div>
+
+    <section class="section" id="decisions">
+      <div class="section-head">
+        <h2>一、需要领导确认的方向</h2>
+        <p>建议按顺序拍板，避免技术继续扩展后反复返工</p>
+      </div>
+      <div class="thesis">
+        <div class="thesis-label">30 秒汇报结论</div>
+        <p>建议批准进入<strong>公司环境联调与内部试点准备</strong>，先验证真实数据是否可对账、业务是否看得懂、权限和地图许可是否可落地；对外开放、增加下钻或发布风险评分，须另过数据、隐私和业务审批。</p>
+      </div>
+      <div class="decision-list">
+        <article class="decision-row">
+          <div class="decision-number">01</div>
+          <div><h3>首发给谁看、开放到哪里</h3><p>决定本轮试点与首发人群边界。</p></div>
+          <p class="recommendation"><span class="col-label">建议</span>先邀请约 10 名内部用户试用两周；客户访问另行审批。地图只汇总中国大陆 31 个省级行政区。</p>
+          <p class="ask"><span class="col-label">请确认</span>是否同意“内部灰度优先、客户访问暂缓”；内部试用由哪些部门和人员参加。</p>
+        </article>
+        <article class="decision-row">
+          <div class="decision-number">02</div>
+          <div><h3>首发指标与对外表述</h3><p>避免将历史理赔件数误读成目的地概率。</p></div>
+          <p class="recommendation"><span class="col-label">建议</span>先展示案件件数和完整统计期间，明确按报案日期；赔付金额待财务批准后评估；不显示风险评分或“安全/危险”结论。</p>
+          <p class="ask"><span class="col-label">请确认</span>报案日/出险日、案件粒度和金额含义由谁签字；首版是否接受只展示件数。</p>
+        </article>
+        <article class="decision-row">
+          <div class="decision-number">03</div>
+          <div><h3>真实数据与复核责任</h3><p>指定能够提供字段口径、完整快照和复核结果的责任人。</p></div>
+          <p class="recommendation"><span class="col-label">建议</span>理赔/数据共同确认案件或付款流水粒度、重复及撤销处理、地点来源；不猜测区县，不把未定位记录混进地图。</p>
+          <p class="ask"><span class="col-label">请确认</span>源系统联系人、数据负责人、理赔复核人及完整快照提供日期；源系统录入端是否改用行政区代码。</p>
+        </article>
+        <article class="decision-row">
+          <div class="decision-number">04</div>
+          <div><h3>生产平台、身份与地图许可</h3><p>这三项决定能否把“代码就绪”转成可验收服务。</p></div>
+          <p class="recommendation"><span class="col-label">建议</span>使用公司批准的生产 PostgreSQL 和 HTTPS SSO 校验服务；开发及内部联调沿用本地 SVG，生产前完成地图/边界授权复核；先不增加天气供应商。</p>
+          <p class="ask"><span class="col-label">请确认</span>由哪个平台团队提供环境、域名、密钥托管、监控和备份；地图/边界授权是否有采购预算及法务责任人。</p>
+        </article>
+        <article class="decision-row">
+          <div class="decision-number">05</div>
+          <div><h3>投入人与排期</h3><p>周期以跨团队响应和审批到位为前提。</p></div>
+          <p class="recommendation"><span class="col-label">建议</span>按 8–12 周准备内部试点，数据口径、隐私评审、环境和源系统联调并行推进。</p>
+          <p class="ask"><span class="col-label">请确认</span>是否接受该估算；各工作流责任部门、技术资源优先级及试点验收负责人。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="progress">
+      <div class="section-head">
+        <h2>二、当前做到哪里</h2>
+        <p>区分本地验证、工程实现与公司环境验收</p>
+      </div>
+      <div class="evidence-grid">
+        <div class="evidence-block">
+          <h3>已完成或已具备的项目产物</h3>
+          <ul>
+            <li>全国地图交互原型：<span>省、市、区县导航，查询交互及移动端适配。</span></li>
+            <li>本机真实理赔 pilot：<span>脱敏导入、行政区代码匹配、跨层级对账与问题记录。</span></li>
+            <li>商业版代码路径：<span>独立会话验证适配、PostgreSQL 汇总查询、受限角色和商业专用构建。</span></li>
+            <li>受控批次：<span>暂存、私密复核、发布激活、审计及回滚流程已有代码与操作手册。</span></li>
+            <li>首发隐私边界：<span>固定期间/类型/大陆省级汇总，服务端执行小样本与互补抑制，不开放案件明细。</span></li>
+          </ul>
+        </div>
+        <div class="evidence-block wait">
+          <h3>仍未完成的生产条件</h3>
+          <ul>
+            <li>公司身份：<span>SSO 校验 URL、服务凭据、受众及测试账户尚未提供或联调。</span></li>
+            <li>公司数据：<span>生产 PostgreSQL、源系统完整快照和增量更新时间字段尚未接入。</span></li>
+            <li>业务审核：<span>案件粒度、金额口径、类型字典、地域异常和隐私阈值尚待责任人签字。</span></li>
+            <li>运行环境：<span>域名、HTTPS、密钥托管、监控告警、备份恢复和生产发布流程尚未验收。</span></li>
+            <li>第三方许可：<span>地图底图/边界商用范围以及后续天气来源尚未取得书面结论。</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="data-snapshot" aria-label="首批数据验证摘要">
+        <div class="snapshot-cell"><strong>6,026</strong><span>首批源表记录数 · 2026-10-16 快照</span></div>
+        <div class="snapshot-cell"><strong>5,496</strong><span>本次保留验证记录</span></div>
+        <div class="snapshot-cell"><strong>4,893</strong><span>可定位到大陆地图的记录</span></div>
+        <div class="snapshot-cell"><strong>603</strong><span>地点不明确、地域范围待确认</span></div>
+      </div>
+      <div class="note">该批仅验证已提供的文件，不证明源系统没有漏导。另有约 595 条类型未映射；914 条问题标记原因可能重叠，不等同无效案件数。样本金额的币种、单位和实付/核定含义未确认，本报告不将其作为业务指标。</div>
+    </section>
+
+    <section class="section" id="scope">
+      <div class="section-head">
+        <h2>三、建议锁定的首发边界</h2>
+        <p>把“旅行风险预警”长期愿景与首期可安全交付的内容分开</p>
+      </div>
+      <div class="flow" aria-label="商业首发数据处理流程">
+        <div class="flow-step"><b>获批完整快照</b><span>批次版本、来源哈希、完整范围；先全量导入，不假设增量可靠。</span></div>
+        <div class="flow-step"><b>业务复核与对账</b><span>地域、类型和重复记录有责任人；异常保留或排除须留依据。</span></div>
+        <div class="flow-step"><b>数据库内聚合保护</b><span>固定期间、全部类型、省级分组；小样本和互补单元抑制。</span></div>
+        <div class="flow-step"><b>内部省级视图</b><span>展示案件件数和统计范围；不返回源案号或案件级接口。</span></div>
+      </div>
+      <div class="scroll-table" style="margin-top:18px">
+        <table class="data-table">
+          <thead><tr><th>本期开放</th><th>本期暂不开放</th><th>需要另行评审后再扩展</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>完整活动批次的全部期间；按报案日期；全部案件类型；大陆 31 省级汇总；案件件数。</td>
+              <td>案件明细、来源编号、城市/区县下钻、自选日期或类型、天气/预警演示层、未经批准的金额、风险概率/等级承诺。</td>
+              <td>客户公开访问、下钻和筛选、赔付金额、真实天气/预警、多区域/境外展示、基于暴露量的出险率。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">当前工程小样本阈值默认为每格至少 10 件，并对互补单元一并抑制。这是实现默认值，不是法定匿名化结论；对外前须由隐私负责人确定规则并验收查询组合。</div>
+    </section>
+
+    <section class="section" id="data">
+      <div class="section-head">
+        <h2>四、数据维度与口径清单</h2>
+        <p>首期最小展示维度，内部质量核对维度，以及未来风险率所需分母</p>
+      </div>
+      <div class="scroll-table">
+        <table class="data-table">
+          <thead><tr><th>数据维度</th><th>需要确认的定义 / 字段</th><th>首期处理</th><th>确认责任建议</th></tr></thead>
+          <tbody>
+            <tr><td><strong>案件粒度</strong><small>决定件数是否可比</small></td><td>一条源记录是一案、责任项还是付款流水；稳定唯一键；重复、撤销、冲正、重开如何处理。</td><td>不擅自去重或按状态删行；完整批次可追溯、可对账。</td><td>理赔 + 数据</td></tr>
+            <tr><td><strong>时间</strong><small>决定统计窗口</small></td><td>报案日、出险日、结案日、支付日及数据截止时间；日期时区和空值规则。</td><td>pilot 只有报案日；首发按报案日并显示完整批次期间。</td><td>理赔 + 产品</td></tr>
+            <tr><td><strong>地域</strong><small>决定地图归属</small></td><td>出险地与投保人/客户所在地的区别；省、市、区县 adcode；行政区字典及版本。</td><td>只纳入经确认的大陆 31 省级汇总；未知地域单列，不猜测下钻。</td><td>理赔 + 数据</td></tr>
+            <tr><td><strong>案件类型 / 状态</strong><small>决定分类统计</small></td><td>标准类型字典、源状态原值、类型映射版本；拒赔、撤销、赔付等业务定义。</td><td>首发固定全部类型；内部统计未映射量；对外不开放可组合筛选。</td><td>理赔</td></tr>
+            <tr><td><strong>金额 / 币种</strong><small>决定财务解释</small></td><td>估损、核定、已支付或赔付流水；单位、币种、退款与汇率处理；财务批准编号。</td><td>财务未签字前不展示；件数是首期主指标。</td><td>财务 + 理赔</td></tr>
+            <tr><td><strong>数据质量与批次</strong><small>供内部对账</small></td><td>源系统、文件哈希、批次版本、记录总量、纳入/排除量、已定位/未定位、重复、未映射、更新时间。</td><td>导入、复核、发布分权；每批次有对账和问题处理记录。</td><td>数据平台 + 理赔</td></tr>
+            <tr><td><strong>风险率分母</strong><small>未来才可能称“风险”</small></td><td>有效承保人数、保单数、出行人次或在途暴露量；分母时间和地域归属需与案件一致。</td><td>当前无可靠分母，不计算出险率或目的地安全评分。</td><td>精算 / 产品 + 数据</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="technology">
+      <div class="section-head">
+        <h2>五、技术选型建议与待确认项</h2>
+        <p>优先复用现有实现；正式选择以公司环境、授权和验收为准</p>
+      </div>
+      <div class="scroll-table">
+        <table class="tech-table">
+          <thead><tr><th>领域</th><th>当前技术 / 建议</th><th>理由与边界</th><th>还需确认</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>前端</strong><small>沿用</small></td>
+              <td>React 19 + TypeScript + Vite</td>
+              <td>原型、pilot、商业专用构建共用现有前端；无需为首期另起框架。</td>
+              <td>公司部署平台的 Node 版本与构建规范。</td>
+            </tr>
+            <tr>
+              <td><strong>地图底座</strong><small>首期建议</small></td>
+              <td>开发及内部联调暂沿用 ECharts SVG 与当前行政区边界；Loca / Mapbox 仅作为备选评估。</td>
+              <td>SVG 依赖少，适合继续做交互验收；Loca 已完成局部真实 SDK 验证，Mapbox 有地球视图 MVP。各方案均未完成生产许可、坐标一致性、目标网络和全量区域验收。</td>
+              <td>先确认当前边界数据的商用权益；再核地图服务许可、成本、坐标系及是否需要全球视图。未有书面结论前不用于生产发布。</td>
+            </tr>
+            <tr>
+              <td><strong>服务端与数据库</strong><small>生产目标</small></td>
+              <td>Node.js + TypeScript + Express；公司托管 PostgreSQL。PGlite 仅用于本机 pilot。</td>
+              <td>商业查询和批次审计已有 PostgreSQL 代码路径；API 使用受限角色，只执行已抑制汇总，不直读来源底表。</td>
+              <td>DBA 提供实际 PostgreSQL 版本、私网/TLS、环境隔离、账号角色、备份和恢复演练。</td>
+            </tr>
+            <tr>
+              <td><strong>身份验证</strong><small>生产依赖</small></td>
+              <td>沿用服务端 HTTPS SSO 会话校验适配器。</td>
+              <td>代码契约覆盖匿名、过期、异常和 audience 不匹配；公司 SSO 尚未接入，不能只靠前端登录状态。</td>
+              <td>身份团队提供校验 URL、服务凭据、受众、测试用户、登录/退出与回跳规则。</td>
+            </tr>
+            <tr>
+              <td><strong>数据同步 / 发布</strong><small>首期建议</small></td>
+              <td>先受控加密完整快照；暂存 → 复核 → 发布；后续满足条件再做增量。</td>
+              <td>来源更新时间字段尚未确认；快照便于哈希追溯、失败隔离和批次回滚，避免半批可见。</td>
+              <td>上游完整导出范围、联系人、重复键、可信更新时间字段及个人数据保管位置。</td>
+            </tr>
+            <tr>
+              <td><strong>天气与风险源</strong><small>首期不接</small></td>
+              <td>商业首发关闭天气/演示预警；未来单独评估正式供应商。</td>
+              <td>当前天气数据为虚拟情景；预报与官方预警不同，商用授权和有效期管理尚未完成。</td>
+              <td>若进入后续版本，再确认供应商、覆盖范围、许可、预算、更新频率和失效降级。</td>
+            </tr>
+            <tr>
+              <td><strong>构建 / 部署</strong><small>代码有门禁</small></td>
+              <td>npm run build:commercial；公司域名 HTTPS、密钥托管、日志监控。</td>
+              <td>商业构建检查排除天气及案件明细引用；服务缺少生产依赖时失败关闭，不回退到 demo。</td>
+              <td>平台负责人提供部署位、证书、发布流水线、告警接收人及回滚权限。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="timeline">
+      <div class="section-head">
+        <h2>六、周期与工作流</h2>
+        <p>来自商业化落地计划的初步估算，工作流可并行</p>
+      </div>
+      <div class="scroll-table">
+        <table class="schedule-table">
+          <thead><tr><th>工作流</th><th>初步周期</th><th>关键产物 / 依赖</th></tr></thead>
+          <tbody>
+            <tr><td>业务口径与数据签字</td><td>1–2 周</td><td>案件/流水粒度、完整导出范围、日期/地域/金额字典及对账规则；理赔、财务、数据负责人到位。</td></tr>
+            <tr><td>清洗与业务复核</td><td>1–2 周</td><td>处理地点不明、类型未映射、旧地名和重复记录；原值保留，未解决量能对账。</td></tr>
+            <tr><td>生产数据库与运行环境</td><td>2–4 周</td><td>隔离 PG、受限角色、TLS、备份恢复、密钥、域名及监控；依赖 DBA / 平台排期。</td></tr>
+            <tr><td>SSO 与源录入系统联调</td><td>2–4 周，可并行</td><td>测试环境身份校验、源数据导出、地区编码和责任人映射；依赖身份 / 上游系统团队。</td></tr>
+            <tr><td>隐私评审与地图授权</td><td>2–4 周，可并行</td><td>批准样本抑制、访问范围、边界商用范围和域名；依赖隐私 / 法务 / 采购。</td></tr>
+            <tr><td>批次同步、发布运维</td><td>2–4 周</td><td>导入幂等、批次对账、失败隔离、发布/回滚、告警和恢复演练。</td></tr>
+            <tr><td>内部灰度</td><td>2–3 周</td><td>约 10 名内部用户试用两周；严重数据、安全、隐私、授权问题关闭后签署验收。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="total-time">
+        <strong>总体初估：8–12 周</strong>
+        <span>不等于逐项相加；审批、源系统开发排期和第三方许可等待时间不包含在内。没有启动日和负责人排期前，不承诺具体上线日期。</span>
+      </div>
+    </section>
+
+    <section class="section" id="metrics">
+      <div class="section-head">
+        <h2>七、建议的数据与验收指标</h2>
+        <p>先建立可信和可运营，再讨论流量与商业转化目标</p>
+      </div>
+      <div class="metric-grid">
+        <div class="metric"><b>数据完整性</b><strong>总量可对账</strong><span>源记录 = 纳入 + 明确排除 + 待处理；件数变化有批次说明。</span></div>
+        <div class="metric"><b>地域质量</b><strong>定位状态可解释</strong><span>省/市/区县精度、未定位数、别名和冲突逐批可追踪。</span></div>
+        <div class="metric"><b>分类质量</b><strong>映射覆盖透明</strong><span>类型字典版本、未映射数量和人工处理结论可查。</span></div>
+        <div class="metric"><b>隐私安全</b><strong>不泄露小样本与源 ID</strong><span>验证 10 件阈值及互补抑制；阈值由隐私负责人批准。</span></div>
+        <div class="metric"><b>服务表现</b><strong>可用性 ≥ 99.5%</strong><span>建议目标；按业务峰值两倍压测，检查 P95、错误率与资源。</span></div>
+        <div class="metric"><b>响应与恢复</b><strong>P95 ≤ 2 秒</strong><span>建议目标；RPO ≤ 24 小时、RTO ≤ 8 小时或采用公司更严标准。</span></div>
+        <div class="metric"><b>试点可用性</b><strong>约 10 人 / 2 周</strong><span>记录任务完成、理解偏差、错误、问题单和业务复核结果。</span></div>
+        <div class="metric"><b>产品使用</b><strong>看基线再设目标</strong><span>灰度后采集访问、完成查询、回访和客服反馈；埋点需先过隐私评审。</span></div>
+        <div class="metric"><b>商业成效</b><strong>首发不设转化承诺</strong><span>咨询/投保路径尚未拍板；需确定入口、归因规则和流量基线后评估。</span></div>
+      </div>
+      <div class="note">以上服务指标沿用项目文档中的建议基线，须与公司 SLO、容量预测和灾备政策对齐后签字；它们不是现网监控结果。</div>
+    </section>
+
+    <section class="section" id="approval">
+      <div class="section-head">
+        <h2>八、会议确认记录</h2>
+        <p>建议会后将决定写回项目口径与排期文档</p>
+      </div>
+      <div class="approval-sheet">
+        <div class="approval"><span class="approval-index">01</span><b>首发范围与用户</b><p>内部灰度 / 客户访问边界、试点名单与验收人</p><div class="sign-line">结论 / 负责人：</div></div>
+        <div class="approval"><span class="approval-index">02</span><b>指标与数据口径</b><p>报案日、案件粒度、件数优先、金额审批、地域和类型字典</p><div class="sign-line">数据 / 理赔 / 财务负责人：</div></div>
+        <div class="approval"><span class="approval-index">03</span><b>公司资源与技术环境</b><p>PostgreSQL、SSO、部署位、域名、密钥、备份和监控责任人</p><div class="sign-line">平台 / 身份 / DBA 负责人：</div></div>
+        <div class="approval"><span class="approval-index">04</span><b>隐私、法务与地图许可</b><p>省级边界、小样本抑制、地图/边界商用、客户发布条件</p><div class="sign-line">审批编号 / 负责人：</div></div>
+        <div class="approval"><span class="approval-index">05</span><b>周期与资源优先级</b><p>是否接受 8–12 周估算，工作流排序及试点启动条件</p><div class="sign-line">决策 / 下次检查日期：</div></div>
+      </div>
+    </section>
+
+    <div class="sources">
+      <span class="source-note">依据与延伸材料：</span>
+      <a href="../README.md">项目说明</a>
+      <a href="../docs/CLAIMS_PILOT.md">首批理赔本机验证</a>
+      <a href="../docs/COMMERCIALIZATION.md">商业化落地状态</a>
+      <a href="../docs/COMMERCIAL_RUNBOOK.md">商业部署与批次手册</a>
+      <a href="../docs/DEVELOPMENT_PLAN.md">0–1 开发计划</a>
+      <a href="../docs/LOCA.md">Loca 方案验证</a>
+      <a href="../docs/MAPBOX.md">Mapbox MVP</a>
+      <span class="source-note">本版采用 2026-10-26 商业化状态中的“内部灰度 / 固定省级汇总”作为当前决策基线；早期上线简报里的公开访问假设需要按本次会议结论更新。</span>
+    </div>
+  </main>
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>保游网 · 旅行风险地图</span>
+      <span>汇报日期 2026-10-27 · 周期估算 8–12 周 · 仅供内部决策</span>
+    </div>
+  </footer>
+</body>
+</html>

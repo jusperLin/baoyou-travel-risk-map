@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+data/private/
+backups/
+*.dump
+*.backup
+.env
+.env.*
+!.env.example
+artifacts/
+*.log

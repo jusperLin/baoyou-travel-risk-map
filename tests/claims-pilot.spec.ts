@@ -1,0 +1,42 @@
+import { test, expect } from '@playwright/test';
+
+test.skip(!process.env.CLAIMS_PILOT_URL, '仅在本机已启动真实理赔验证服务时运行');
+
+test('real batch uses reported dates, shows incomplete geography and supports safe scope details', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const pilotUrl = new URL(process.env.CLAIMS_PILOT_URL!);
+  pilotUrl.searchParams.set('map', 'svg');
+  await page.goto(pilotUrl.toString());
+  await expect(page.locator('.map-canvas svg').first()).toBeVisible();
+  const coverage = page.getByLabel('理赔数据口径与覆盖');
+  await expect(coverage).toContainText('5,496');
+  await expect(coverage).toContainText('603');
+  await expect(coverage).toContainText('金额单位/实付口径待确认');
+  await expect(page.getByLabel('显示天气预警图层')).not.toBeChecked();
+  await page.screenshot({ path: 'artifacts/screenshots/claims-pilot-national.png', fullPage: true });
+  await page.getByRole('button', { name: '查看下级未明确记录', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('下级未明确记录 · 按报案日期');
+  await expect(dialog.locator('tbody tr').first()).toBeVisible();
+  await expect(dialog).toContainText('共 603 件');
+  await expect(dialog.locator('tbody tr td').first()).toContainText('CASE-');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '查看浙江省', exact: true }).click();
+  await expect(coverage).toContainText('下级地区仅展示可可靠定位的记录');
+  await page.getByRole('button', { name: '查看杭州市', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: '地图层级' })).toContainText('杭州市');
+  await page.getByRole('button', { name: '查看本级脱敏明细', exact: true }).click();
+  await expect(dialog.locator('tbody tr').first()).toBeVisible();
+  const amounts = (await dialog.locator('tbody tr td:last-child').allTextContents()).map(value => Number(value.replaceAll(',', '')));
+  expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: 'artifacts/screenshots/claims-pilot-city.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(coverage).toBeVisible();
+  expect((await page.locator('.ranking-list').boundingBox())!.height).toBeGreaterThanOrEqual(250);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+  await page.screenshot({ path: 'artifacts/screenshots/claims-pilot-mobile.png', fullPage: true });
+  expect(errors).toEqual([]);
+});
