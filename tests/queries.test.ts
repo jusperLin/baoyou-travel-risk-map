@@ -5,6 +5,11 @@ import { createApp } from '../server/app.js';
 import { registry, createDemoSnapshot, createDemoWeather, today, offsetDate } from '../server/data.js';
 import type { Snapshot } from '../shared/types.js';
 
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
 const fixture: Snapshot = { updatedAt: '2026-09-18T06:00:00+08:00', source: 'test', claims: [
   { id: 'DEMO-A', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-01', paidFen: 120001 },
   { id: 'DEMO-B', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 999900 },
@@ -74,18 +79,46 @@ test('weather forecast is seven consecutive days, has a named mock source and in
   assert(weather.warnings.every(w => w.cityCode === '330100' && w.expiresAt > w.issuedAt));
   assert(weather.days.every(d => d.max >= d.min));
 });
-test('demo refuses production launch; does not pretend to authenticate', async () => {
-  const original = process.env.NODE_ENV;
+test('demo refuses production launch outside an explicitly enabled preview; does not pretend to authenticate', async () => {
+  const original = {
+    nodeEnv: process.env.NODE_ENV,
+    appMode: process.env.APP_MODE,
+    vercel: process.env.VERCEL,
+    vercelEnv: process.env.VERCEL_ENV,
+    showcaseDemoEnabled: process.env.SHOWCASE_DEMO_ENABLED,
+  };
   process.env.NODE_ENV = 'production';
-  try { assert.throws(() => createApp(), /Demo-only/); } finally { process.env.NODE_ENV = original; }
+  process.env.APP_MODE = 'demo';
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+  delete process.env.SHOWCASE_DEMO_ENABLED;
+  try { assert.throws(() => createApp(), /Demo-only/); } finally {
+    restoreEnv('NODE_ENV', original.nodeEnv);
+    restoreEnv('APP_MODE', original.appMode);
+    restoreEnv('VERCEL', original.vercel);
+    restoreEnv('VERCEL_ENV', original.vercelEnv);
+    restoreEnv('SHOWCASE_DEMO_ENABLED', original.showcaseDemoEnabled);
+  }
+  const originalNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   const server = createApp().listen(0, '127.0.0.1');
   try {
     await new Promise<void>(resolve => server.on('listening', resolve));
     const port = (server.address() as { port: number }).port;
     const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+    const metaResponse = await fetch(`${baseUrl}/meta`);
+    assert.equal(metaResponse.status, 200);
+    assert.equal((await metaResponse.json()).mode, 'demo');
     const session = await (await fetch(`${baseUrl}/session`)).json();
     assert.equal(session.authenticated, false); assert.equal(session.mode, 'demo');
+    const summaryResponse = await fetch(`${baseUrl}/risk/summary?start=${offsetDate(today, -30)}&end=${today}`);
+    assert.equal(summaryResponse.status, 200);
+    assert((await summaryResponse.json()).regions.length > 0);
+    const cityClaims = await fetch(`${baseUrl}/risk/claims?start=${offsetDate(today, -30)}&end=${today}&city=330100&page=1&pageSize=8`);
+    assert.equal(cityClaims.status, 200);
+    assert((await cityClaims.json()).total > 0);
+    const provinceClaims = await fetch(`${baseUrl}/risk/claims?start=${offsetDate(today, -30)}&end=${today}&province=330000`);
+    assert.equal(provinceClaims.status, 400);
     const invalid = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&district=000000`);
     assert.equal(invalid.status, 400); assert.equal(invalid.headers.get('cache-control'), 'no-store');
     const mismatch = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&province=110000&district=330106`);
@@ -100,5 +133,44 @@ test('demo refuses production launch; does not pretend to authenticate', async (
       assert.deepEqual(weather.warnings, allWarnings.filter(w => [w.provinceCode, w.cityCode, w.districtCode].includes(code)));
     }
     assert.equal((await fetch(`${baseUrl}/weather?city=000000`)).status, 404);
-  } finally { await new Promise<void>(resolve => server.close(() => resolve())); process.env.NODE_ENV = original; }
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    restoreEnv('NODE_ENV', originalNodeEnv);
+  }
+});
+
+test('production demo API is allowed only for an explicitly enabled Vercel Preview deployment', () => {
+  const original = {
+    nodeEnv: process.env.NODE_ENV,
+    appMode: process.env.APP_MODE,
+    vercel: process.env.VERCEL,
+    vercelEnv: process.env.VERCEL_ENV,
+    showcaseDemoEnabled: process.env.SHOWCASE_DEMO_ENABLED,
+  };
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.APP_MODE = 'demo';
+    process.env.VERCEL = '1';
+    process.env.VERCEL_ENV = 'preview';
+    process.env.SHOWCASE_DEMO_ENABLED = '1';
+    assert.doesNotThrow(() => createApp());
+
+    process.env.SHOWCASE_DEMO_ENABLED = '0';
+    assert.throws(() => createApp(), /Demo-only/);
+    process.env.SHOWCASE_DEMO_ENABLED = '1';
+    process.env.VERCEL = '0';
+    assert.throws(() => createApp(), /Demo-only/);
+    process.env.VERCEL = '1';
+    process.env.APP_MODE = 'pilot';
+    assert.throws(() => createApp(), /Demo-only/);
+    process.env.APP_MODE = 'demo';
+    process.env.VERCEL_ENV = 'production';
+    assert.throws(() => createApp(), /Demo-only/);
+  } finally {
+    restoreEnv('NODE_ENV', original.nodeEnv);
+    restoreEnv('APP_MODE', original.appMode);
+    restoreEnv('VERCEL', original.vercel);
+    restoreEnv('VERCEL_ENV', original.vercelEnv);
+    restoreEnv('SHOWCASE_DEMO_ENABLED', original.showcaseDemoEnabled);
+  }
 });

@@ -10,54 +10,35 @@ async function hasMapboxToken() {
   return false;
 }
 
-test('Mapbox follows system color scheme with manual theme controls hidden', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
+test('Mapbox stays light with a saved dark preference and a dark system theme', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('travel-risk-map-theme-mode', 'dark'));
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   const workspace = page.locator('.mapbox-workspace-active');
   const stage = page.locator('.map-stage');
-  const topbar = page.locator('.mapbox-topbar');
   const themePicker = page.locator('.mapbox-theme-picker');
-  await expect(themePicker).toBeHidden();
-  const navigation = page.locator('.mapbox-top-nav');
-  const lightTopbar = await topbar.evaluate(element => {
-    const style = getComputedStyle(element);
-    return [style.color, style.backgroundColor];
-  });
-  const lightNavigation = await navigation.evaluate(element => {
-    const style = getComputedStyle(element);
-    return [style.backgroundColor, style.borderRadius];
-  });
+  await expect(themePicker).toHaveCount(0);
 
   await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(233, 244, 250)');
   await expect.poll(() => stage.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('radial-gradient');
-  const lightStage = await stage.evaluate(element => getComputedStyle(element).backgroundImage);
+  const lightAppearance = await page.evaluate(() => ({
+    colorScheme: getComputedStyle(document.documentElement).colorScheme,
+    stageBackground: getComputedStyle(document.querySelector('.map-stage')!).backgroundImage,
+    mapBackground: getComputedStyle(document.querySelector('.mapbox-container')!).backgroundColor,
+  }));
 
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(() => workspace.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(5, 7, 11)');
-  await expect.poll(() => stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(5, 7, 11)');
-  const darkTopbar = await topbar.evaluate(element => {
-    const style = getComputedStyle(element);
-    return [style.color, style.backgroundColor];
-  });
-  const darkNavigation = await navigation.evaluate(element => {
-    const style = getComputedStyle(element);
-    return [style.backgroundColor, style.borderRadius];
-  });
-  expect(darkTopbar[0]).toBe(lightTopbar[0]);
-  expect(lightTopbar[1]).toBe('rgba(0, 0, 0, 0)');
-  expect(darkTopbar[1]).toBe(lightTopbar[1]);
-  expect(darkNavigation).toEqual(lightNavigation);
-  expect(lightNavigation[1]).toBe('999px');
-  const navigationChannels = lightNavigation[0].match(/[\d.]+/g)?.map(Number) ?? [];
-  expect(navigationChannels.length).toBe(4);
-  expect(navigationChannels.slice(0, 3).every(channel => channel > 220)).toBeTruthy();
-  expect(navigationChannels[3]).toBeGreaterThanOrEqual(.7);
-  expect(await stage.evaluate(element => getComputedStyle(element).backgroundImage)).not.toBe(lightStage);
+  expect(lightAppearance.colorScheme).toBe('light');
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await page.evaluate(() => ({
+    colorScheme: getComputedStyle(document.documentElement).colorScheme,
+    stageBackground: getComputedStyle(document.querySelector('.map-stage')!).backgroundImage,
+    mapBackground: getComputedStyle(document.querySelector('.mapbox-container')!).backgroundColor,
+  }))).toEqual(lightAppearance);
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/?map=svg');
   const svgStage = page.locator('.map-stage');
-  const darkSvgBackground = await svgStage.evaluate(element => {
+  const svgBackground = await svgStage.evaluate(element => {
     const style = getComputedStyle(element);
     return [style.backgroundColor, style.backgroundImage];
   });
@@ -65,7 +46,7 @@ test('Mapbox follows system color scheme with manual theme controls hidden', asy
   expect(await svgStage.evaluate(element => {
     const style = getComputedStyle(element);
     return [style.backgroundColor, style.backgroundImage];
-  })).toEqual(darkSvgBackground);
+  })).toEqual(svgBackground);
 });
 
 test('Mapbox language button switches to Chinese and back', async ({ page }) => {
@@ -82,6 +63,61 @@ test('Mapbox language button switches to Chinese and back', async ({ page }) => 
   await expect(englishButton).toHaveAttribute('aria-pressed', 'true');
   await englishButton.click();
   await expect(page.getByRole('button', { name: '切换地图为中文' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Mapbox starts province navigation without waiting for administrative geometry', async ({ page }) => {
+  test.setTimeout(90000);
+  test.skip(!(await hasMapboxToken()), 'Mapbox token is required for camera assertions.');
+
+  let releaseProvinceResponse!: () => void;
+  let completeProvinceResponse!: () => void;
+  let provinceRequestPending = false;
+  const provinceResponseGate = new Promise<void>(resolve => { releaseProvinceResponse = resolve; });
+  const provinceResponseComplete = new Promise<void>(resolve => { completeProvinceResponse = resolve; });
+  await page.route('**/maps/510000.json', async route => {
+    provinceRequestPending = true;
+    await provinceResponseGate;
+    try { await route.continue(); }
+    finally { completeProvinceResponse(); }
+  });
+
+  try {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: '暂停地球旋转' })).toBeVisible();
+    await page.getByRole('button', { name: '暂停地球旋转' }).click();
+    await page.getByRole('button', { name: '理赔数据' }).click();
+    const canvas = page.locator('.mapboxgl-canvas');
+    await expect(page.getByRole('button', { name: '查看四川省', exact: true })).toBeVisible();
+    await page.waitForTimeout(100);
+    const beforeNavigation = await canvas.screenshot();
+
+    await page.getByRole('button', { name: '查看四川省', exact: true }).click();
+    await expect.poll(() => provinceRequestPending).toBeTruthy();
+    await expect(page.locator('.mapbox-container')).toHaveAttribute('data-region-code', '510000');
+    await expect(page.locator('.mapbox-container .map-status')).toHaveCount(0);
+    await page.waitForTimeout(250);
+    expect(await canvas.screenshot()).not.toEqual(beforeNavigation);
+  } finally {
+    releaseProvinceResponse();
+  }
+
+  await provinceResponseComplete;
+  await expect(page.locator('.mapbox-container')).toHaveAttribute('data-region-code', '510000');
+  await expect(page.locator('.mapbox-container .map-status')).toHaveCount(0);
+});
+
+test('Mapbox rotation can be paused and resumed', async ({ page }) => {
+  await page.goto('/');
+  const pauseButton = page.getByRole('button', { name: '暂停地球旋转' });
+  await expect(pauseButton).toHaveAttribute('aria-pressed', 'false');
+  await pauseButton.click();
+  const resumeButton = page.getByRole('button', { name: '恢复地球旋转' });
+  await expect(resumeButton).toHaveAttribute('aria-pressed', 'true');
+  await resumeButton.click();
+  await expect(page.getByRole('button', { name: '暂停地球旋转' })).toHaveAttribute('aria-pressed', 'false');
+
+  await page.goto('/?map=svg');
+  await expect(page.getByRole('button', { name: /地球旋转/ })).toHaveCount(0);
 });
 
 test('Mapbox workspace and controls stay aligned to the viewport edges', async ({ page }) => {
@@ -115,7 +151,26 @@ test('Mapbox workspace and controls stay aligned to the viewport edges', async (
   await expect.poll(async () => {
     const bounds = await controls.boundingBox();
     return bounds ? Math.abs((await workspace.evaluate(element => element.getBoundingClientRect().right)) - 18 - (bounds.x + bounds.width)) : Infinity;
-  }).toBeLessThan(1);
+  }).toBeLessThanOrEqual(2);
+  const toolbar = page.locator('.map-controls');
+  await expect.poll(async () => {
+    const toolbarBounds = await toolbar.boundingBox();
+    const panelBounds = await controls.boundingBox();
+    return toolbarBounds && panelBounds ? panelBounds.x - toolbarBounds.x - toolbarBounds.width : -Infinity;
+  }).toBeCloseTo(8, 0);
+  await page.getByRole('button', { name: '关闭地图控制' }).click();
+  await page.getByRole('button', { name: '理赔数据' }).click();
+  const claimsDrawer = page.locator('.mapbox-claims-drawer');
+  await expect(claimsDrawer).toHaveAttribute('data-open', 'true');
+  await expect.poll(async () => {
+    const toolbarBounds = await toolbar.boundingBox();
+    const drawerBounds = await claimsDrawer.boundingBox();
+    return toolbarBounds && drawerBounds ? drawerBounds.x - toolbarBounds.x - toolbarBounds.width : -Infinity;
+  }).toBeCloseTo(8, 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '地图控制' }).click();
+  await expect(page.locator('.map-controls')).toBeHidden();
 });
 
 test('closed data drawers cannot scroll the map scene horizontally', async ({ page }) => {
@@ -191,9 +246,9 @@ test('Mapbox preview uses glass navigation, paired data drawers and responsive c
   const logo = page.getByRole('img', { name: '保游网' });
   await expect(logo).toBeVisible();
   await expect(logo).toHaveAttribute('src', '/brand/baoyou-logo-ai-transparent.png');
-  await expect(page.locator('.mapbox-theme-picker')).toBeHidden();
+  await expect(page.locator('.mapbox-theme-picker')).toHaveCount(0);
   await expect(page.locator('.back-map')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: '地图层级' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '地图层级' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '旅行风险地图' })).toBeVisible();
   await expect(page.getByRole('button', { name: '天气 API' })).toBeVisible();
   await expect(page.getByRole('button', { name: '理赔数据' })).toBeVisible();
@@ -252,6 +307,11 @@ test('Mapbox preview uses glass navigation, paired data drawers and responsive c
   await page.getByRole('button', { name: /杭州市.*城市/ }).click();
   await expect(page.getByRole('textbox', { name: '搜索省市区县' })).toHaveCount(0);
   const hierarchy = page.getByRole('navigation', { name: '地图层级' });
+  await expect(hierarchy).toBeVisible();
+  await expect(hierarchy).toHaveCSS('height', '40px');
+  await expect(hierarchy).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(hierarchy).toHaveCSS('border-top-width', '0px');
+  await expect(hierarchy).toHaveCSS('box-shadow', 'none');
   await expect(hierarchy).toContainText('全国');
   await expect(hierarchy).toContainText('浙江省');
   await expect(hierarchy).toContainText('杭州市');

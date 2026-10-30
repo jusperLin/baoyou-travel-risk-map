@@ -16,7 +16,7 @@
   backdrop-filter: blur(24px) saturate(155%);
 }
 .mapbox-glass-scene .mapbox-topbar { border-radius: 18px; }
-.mapbox-glass-scene .mapbox-data-drawer { border-radius: 20px; }
+.mapbox-glass-scene :is(.mapbox-data-drawer, .mapbox-controls-popover) { border-radius: 20px; }
 .mapbox-glass-scene .mapbox-brand-name,
 .mapbox-glass-scene .mapbox-brand h1 { color: #263a40; }
 .mapbox-glass-scene .mapbox-brand-divider { background: #35596335; }
@@ -33,6 +33,14 @@
   border-bottom-color: #35596320;
   background: linear-gradient(110deg, #ffffff66, transparent);
 }
+.mapbox-glass-scene .mapbox-popover-heading {
+  min-height: 54px;
+  margin: -17px -17px 0;
+  padding: 9px 12px 9px 16px;
+  border-bottom: 1px solid #35596320;
+  background: linear-gradient(110deg, #ffffff66, transparent);
+}
+.mapbox-glass-scene .mapbox-popover-heading h2 { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
 .mapbox-glass-scene .mapbox-drawer-count {
   padding: 5px 7px;
   border: 1px solid #35596324;
@@ -97,17 +105,6 @@
 .mapbox-glass-scene .mapbox-top-nav .mapbox-top-action[aria-label="理赔数据"].is-active { color: #80520f; background: #e8b75b30; }
 .mapbox-glass-scene .mapbox-top-action small { color: #fff; background: #168b80; }
 .mapbox-glass-scene .mapbox-top-action[aria-label="理赔数据"] small { color: #55370b; background: #e9bd69; }
-.mapbox-glass-scene .mapbox-theme-menu {
-  color: #30474d;
-  border-color: #35596330;
-  background: #f8fcfbed;
-  box-shadow: 0 12px 30px #173a4526;
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
-}
-.mapbox-glass-scene .mapbox-theme-option { color: #435a60; }
-.mapbox-glass-scene .mapbox-theme-option[aria-checked="true"],
-.mapbox-glass-scene .mapbox-theme-option:hover { color: #243a40; background: #315b6512; }
 .mapbox-glass-scene :is(.lg-button, .ranking-item, .warning-card, select, input):focus-visible {
   outline: 2px solid #087f76;
   outline-offset: -3px;
@@ -259,15 +256,20 @@
   background: #f6fbfb33;
 }
 .mapbox-glass-scene .mapbox-claims-drawer,
-.mapbox-glass-scene[data-glass-ready="true"] .mapbox-claims-drawer.mapbox-data-drawer {
+.mapbox-glass-scene[data-glass-ready="true"] .mapbox-claims-drawer.mapbox-data-drawer,
+.mapbox-glass-scene .mapbox-controls-popover,
+.mapbox-glass-scene[data-glass-ready="true"] .mapbox-controls-popover[data-open] {
   background: #f6fbfb33;
 }
 .mapbox-glass-scene .mapbox-top-nav,
 .mapbox-glass-scene .map-controls {
   background: #f6fbfb33;
 }
-.mapbox-glass-scene .mapbox-hierarchy .breadcrumbs { background: #f6fbfb33; }
-.mapbox-glass-scene .mapbox-hierarchy .breadcrumbs .t-tabs-pill { background: #e7f5ee33; }
+.mapbox-glass-scene .mapbox-hierarchy .breadcrumbs .t-tabs-pill {
+  border-color: #ffffffa8;
+  background: #e6f3ff;
+  box-shadow: 0 9px 26px #438fda0a;
+}
 .mapbox-glass-scene .mapbox-data-drawer[data-open="false"] {
   box-shadow: none;
   -webkit-backdrop-filter: none;

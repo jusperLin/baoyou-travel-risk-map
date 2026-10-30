@@ -43,6 +43,36 @@ test('home uses real SVG boundaries, no open drawer, national to district flow a
   await expect(page.getByRole('heading', { name: '全国省份排行' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+test('report summary details are available only at city scope and open a centered paginated dialog', async ({ page }) => {
+  const detailButton = page.getByRole('button', { name: '查看杭州市报案明细' });
+  await expect(detailButton).toHaveCount(0);
+  await page.locator('.map-canvas svg text').filter({ hasText: /^浙江$/ }).click();
+  await expect(detailButton).toHaveCount(0);
+  await page.getByRole('button', { name: '查看杭州市', exact: true }).click();
+  await expect(detailButton).toBeVisible();
+  await detailButton.click();
+  const dialog = page.getByRole('dialog', { name: '杭州市报案明细' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('tbody tr').first()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '下一页案件' })).toBeVisible();
+  const box = await dialog.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport).toBeTruthy();
+  expect(Math.abs(box!.x + box!.width / 2 - viewport!.width / 2)).toBeLessThan(2);
+  expect(Math.abs(box!.y + box!.height / 2 - viewport!.height / 2)).toBeLessThan(2);
+  await page.screenshot({ path: 'artifacts/screenshots/city-claims-dialog.png' });
+  await dialog.getByRole('button', { name: '关闭杭州市报案明细' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await detailButton.click();
+  await expect(dialog).toBeVisible();
+  const mobileBox = await dialog.boundingBox();
+  expect(mobileBox && viewport).toBeTruthy();
+  expect(Math.abs(mobileBox!.x + mobileBox!.width / 2 - 195)).toBeLessThan(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.screenshot({ path: 'artifacts/screenshots/city-claims-dialog-mobile.png' });
+  await dialog.getByRole('button', { name: '关闭杭州市报案明细' }).click();
+});
 test('forecast follows province, city, district and return navigation while allowing manual selection', async ({ page }) => {
   const location = page.getByLabel('预报地区');
   const panel = page.locator('.forecast-panel');

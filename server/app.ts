@@ -21,12 +21,16 @@ type CommercialRequest = express.Request & { verifiedSession?: Awaited<ReturnTyp
 
 export function createApp(options: { snapshot?: Snapshot; commercial?: CommercialServices } = {}) {
   const mode = process.env.APP_MODE || (options.snapshot?.dataset ? 'pilot' : 'demo');
-  if (process.env.NODE_ENV === 'production' && mode !== 'commercial') {
+  const previewDemoEnabled = mode === 'demo'
+    && process.env.VERCEL === '1'
+    && process.env.VERCEL_ENV === 'preview'
+    && process.env.SHOWCASE_DEMO_ENABLED === '1';
+  if (process.env.NODE_ENV === 'production' && mode !== 'commercial' && !previewDemoEnabled) {
     throw new Error('Production startup is disabled outside commercial mode (Demo-only build).');
   }
   if (mode === 'commercial' && !options.commercial) throw new Error('商业模式必须注入真实会话验证器和生产数据库。');
   if (mode === 'commercial' && !options.commercial!.verifySession.configured) throw new Error('商业模式会话验证器未配置。');
-  if (mode !== 'commercial' && process.env.NODE_ENV === 'production') throw new Error('演示及本机验证模式不能在生产环境启动。');
+  if (mode !== 'commercial' && process.env.NODE_ENV === 'production' && !previewDemoEnabled) throw new Error('演示及本机验证模式不能在生产环境启动。');
   const pilot = !!options.snapshot?.dataset;
   if (process.env.APP_MODE === 'pilot' && !pilot) throw new Error('本地验证模式必须加载真实导入批次，不能回退演示数据');
   if (mode === 'commercial' && pilot) throw new Error('商业模式不能使用本机验证快照。');
@@ -113,7 +117,7 @@ export function createApp(options: { snapshot?: Snapshot; commercial?: Commercia
       res.status(400).json({ error: '首发版本固定开放全国省级汇总及全部案件类型，暂不开放下级筛选。' }); return;
     }
     if (req.path.endsWith('/claims')) {
-      if ((!query.district && !pilot) || (query.district && !registry.districts.some(c => c.adcode === query.district && (!query.city || c.cityCode === query.city) && (!query.province || c.provinceCode === query.province)))) { res.status(400).json({ error: '请选择有效区县。' }); return; }
+      if ((!query.district && !query.city && !pilot) || (query.district && !registry.districts.some(c => c.adcode === query.district && (!query.city || c.cityCode === query.city) && (!query.province || c.provinceCode === query.province)))) { res.status(400).json({ error: '请选择有效区县或城市。' }); return; }
       res.json(paginateClaims(snapshot, registry, query));
     } else if (mode === 'commercial') {
       void options.commercial!.repository.summarize(query).then(result => res.json(result)).catch(next);

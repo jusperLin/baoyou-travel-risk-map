@@ -10,14 +10,15 @@ import type { Metric, Region, RegionStat, Warning } from '../shared/types';
 import { shortName } from './api';
 import { buildMapboxAreaData } from './mapbox-areas';
 import { commercialMainland, nationalMainland, type MapGeometry } from './map-geometry';
-import { applyMapboxColorScheme, type MapboxColorScheme } from './mapbox-theme';
+import { applyMapboxLightTheme } from './mapbox-theme';
 import { applyMapboxLanguage, type MapboxLanguage } from './mapbox-language';
 import type { MapHandle } from './MapView';
 
 type Props = {
   code: string; regions: RegionStat[]; allRegions: Region[]; warnings: Warning[]; metric: Metric;
   heatVisible: boolean; weatherVisible: boolean; hoveredCode?: string;
-  canNavigate?: boolean; commercial?: boolean; colorScheme: MapboxColorScheme; language: MapboxLanguage;
+  canNavigate?: boolean; commercial?: boolean; language: MapboxLanguage;
+  rotationPaused: boolean;
   onSelect: (region: Region) => void; onHover: (code?: string) => void;
   busy: boolean;
 };
@@ -64,14 +65,16 @@ function labelCollection(geometry: MapGeometry): LabelCollection {
 export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView(props, ref) {
   const node = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapboxMap | null>(null);
+  const spinGlobeRef = useRef<(() => void) | null>(null);
+  const rotationControlRef = useRef<((paused: boolean) => void) | null>(null);
   const current = useRef(props); current.current = props;
   const geometryRef = useRef<LoadedGeometry | undefined>(undefined);
   const loadedCode = useRef('');
+  const cameraTargetCode = useRef('');
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const reducedMotion = useRef(prefersReducedMotion);
   reducedMotion.current = prefersReducedMotion;
   const [mapReady, setMapReady] = useState(false);
-  const [readyCode, setReadyCode] = useState('');
   const [geometry, setGeometry] = useState<LoadedGeometry>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -92,8 +95,14 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
     const map = mapRef.current;
     if (!map) return;
     if (value.code === '100000') { animateHome(); return; }
+    fitBounds(boundsOf(value.display));
+  }
+
+  function fitBounds(bounds: [[number, number], [number, number]]) {
+    const map = mapRef.current;
+    if (!map) return;
     const width = node.current?.clientWidth || 800;
-    map.fitBounds(boundsOf(value.display), {
+    map.fitBounds(bounds, {
       padding: width < 600 ? { top: 86, right: 30, bottom: 86, left: 30 } : { top: 90, right: 76, bottom: 90, left: 76 },
       maxZoom: 9, duration: reducedMotion.current ? 0 : 700,
     });
@@ -102,10 +111,18 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
   function focus(region: Region, select: boolean) {
     const map = mapRef.current;
     if (!map || current.current.busy || (select && current.current.canNavigate === false)) return;
-    const zoomFloor = region.level === 'province' ? 4.2 : region.level === 'city' ? 7 : 9;
-    map.flyTo({ center: region.center, zoom: Math.min(10, Math.max(zoomFloor, map.getZoom() + 2.2)),
-      duration: reducedMotion.current ? 0 : 650, essential: true });
-    if (select) map.once('moveend', () => current.current.onSelect(region));
+    const feature = select && geometryRef.current?.display.features.find(item => String(item.properties.adcode) === region.adcode);
+    if (feature) fitBounds(boundsOf({ type: 'FeatureCollection', features: [feature] }));
+    else {
+      const zoomFloor = region.level === 'province' ? 4.2 : region.level === 'city' ? 7 : 9;
+      map.flyTo({ center: region.center, zoom: Math.min(10, Math.max(zoomFloor, map.getZoom() + 2.2)),
+        duration: reducedMotion.current ? 0 : 650, essential: true });
+    }
+    if (select) {
+      const targetCode = region.level === 'district' ? region.cityCode || region.adcode : region.adcode;
+      cameraTargetCode.current = targetCode === current.current.code ? '' : targetCode;
+      current.current.onSelect(region);
+    }
   }
 
   useImperativeHandle(ref, () => ({
@@ -122,7 +139,11 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => { reducedMotion.current = media.matches; setPrefersReducedMotion(media.matches); };
+    const update = () => {
+      reducedMotion.current = media.matches;
+      setPrefersReducedMotion(media.matches);
+      if (!media.matches) spinGlobeRef.current?.();
+    };
     update(); media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
@@ -141,6 +162,51 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
       dragRotate: false, pitchWithRotate: false,
     });
     mapRef.current = map;
+    let userInteracting = false;
+    let spinFrame: number | undefined;
+    let rotationPaused = current.current.rotationPaused;
+    const secondsPerRevolution = 180;
+    const maxSpinZoom = 5;
+    const slowSpinZoom = 3;
+
+    function spinGlobe() {
+      const zoom = map.getZoom();
+      if (disposed || reducedMotion.current || rotationPaused || userInteracting || map.isMoving() || zoom >= maxSpinZoom) return;
+
+      let distancePerSecond = 360 / secondsPerRevolution;
+      if (zoom > slowSpinZoom) {
+        distancePerSecond *= (maxSpinZoom - zoom) / (maxSpinZoom - slowSpinZoom);
+      }
+      const center = map.getCenter();
+      center.lng -= distancePerSecond;
+      map.easeTo({ center, duration: 1000, easing: n => n });
+    }
+
+    function scheduleSpin() {
+      if (disposed || reducedMotion.current || rotationPaused || userInteracting) return;
+      if (spinFrame !== undefined) cancelAnimationFrame(spinFrame);
+      spinFrame = requestAnimationFrame(() => {
+        spinFrame = undefined;
+        spinGlobe();
+      });
+    }
+
+    function setRotationPaused(paused: boolean) {
+      rotationPaused = paused;
+      if (paused) {
+        if (spinFrame !== undefined) cancelAnimationFrame(spinFrame);
+        spinFrame = undefined;
+        map.stop();
+      } else {
+        scheduleSpin();
+      }
+    }
+
+    const pauseSpin = () => { userInteracting = true; };
+    const resumeSpin = () => { userInteracting = false; scheduleSpin(); };
+    const onMoveEnd = () => scheduleSpin();
+    spinGlobeRef.current = scheduleSpin;
+    rotationControlRef.current = setRotationPaused;
     setError('');
     const timeout = window.setTimeout(() => {
       if (!loaded) setError('Mapbox 地图加载超时。请检查网络、Token 权限和域名限制。');
@@ -177,7 +243,17 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
         const region = current.current.regions.find(item => item.adcode === code);
         if (region) focus(region, true);
       });
+      map.on('mousedown', pauseSpin);
+      map.on('mouseup', resumeSpin);
+      map.on('touchstart', pauseSpin);
+      map.on('touchend', resumeSpin);
+      map.on('touchcancel', resumeSpin);
+      map.on('dragend', resumeSpin);
+      map.on('pitchend', resumeSpin);
+      map.on('rotateend', resumeSpin);
+      map.on('moveend', onMoveEnd);
       setMapReady(true);
+      spinGlobe();
     };
     const onError = (event: mapboxgl.ErrorEvent) => {
       if (!loaded) {
@@ -193,14 +269,25 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
     resize.observe(node.current);
     return () => {
       disposed = true; clearTimeout(timeout); resize.disconnect();
+      if (spinFrame !== undefined) cancelAnimationFrame(spinFrame);
+      spinGlobeRef.current = null;
+      rotationControlRef.current = null;
+      map.off('mousedown', pauseSpin); map.off('mouseup', resumeSpin);
+      map.off('touchstart', pauseSpin); map.off('touchend', resumeSpin); map.off('touchcancel', resumeSpin);
+      map.off('dragend', resumeSpin); map.off('pitchend', resumeSpin); map.off('rotateend', resumeSpin);
+      map.off('moveend', onMoveEnd); map.stop();
       map.off('load', onLoad); map.off('error', onError); map.remove(); mapRef.current = null;
-       setMapReady(false); setReadyCode(''); loadedCode.current = '';
+       setMapReady(false); loadedCode.current = '';
     };
   }, [retry]);
 
   useEffect(() => {
-    if (mapReady && mapRef.current) applyMapboxColorScheme(mapRef.current, props.colorScheme);
-  }, [mapReady, props.colorScheme]);
+    if (mapReady) rotationControlRef.current?.(props.rotationPaused);
+  }, [mapReady, props.rotationPaused]);
+
+  useEffect(() => {
+    if (mapReady && mapRef.current) applyMapboxLightTheme(mapRef.current);
+  }, [mapReady]);
 
   useEffect(() => {
     if (mapReady && mapRef.current) applyMapboxLanguage(mapRef.current, props.language);
@@ -209,7 +296,11 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
   useEffect(() => {
     if (!mapReady) return;
     const controller = new AbortController();
-    setError(''); setReadyCode('');
+    setError('');
+    geometryRef.current = undefined;
+    (mapRef.current?.getSource(areaSourceId) as GeoJSONSource | undefined)?.setData(emptyCollection);
+    (mapRef.current?.getSource(labelSourceId) as GeoJSONSource | undefined)?.setData(emptyCollection);
+    if (cameraTargetCode.current && cameraTargetCode.current !== props.code) cameraTargetCode.current = '';
     async function load() {
       try {
         let source = geometryCache.get(props.code);
@@ -242,8 +333,9 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
     labelsSource.setData(labelCollection(geometry.display) as MapboxData);
     if (loadedCode.current !== props.code) {
       loadedCode.current = props.code;
-      fitGeometry(geometry);
-      setReadyCode(props.code);
+      const cameraAlreadyAtTarget = cameraTargetCode.current === props.code;
+      cameraTargetCode.current = '';
+      if (!cameraAlreadyAtTarget) fitGeometry(geometry);
     }
     setHighlighted(props.hoveredCode);
   }, [mapReady, geometry, props.code, props.commercial, props.regions, props.allRegions, props.warnings, props.metric, props.heatVisible, props.weatherVisible]);
@@ -252,7 +344,7 @@ export const MapboxMapView = forwardRef<MapHandle, Props>(function MapboxMapView
 
   return <div className="map-container mapbox-container" data-testid="mapbox-map" data-region-code={props.code}>
     <div ref={node} className="mapbox-canvas" role="img" aria-label="Mapbox 全球地球地图，叠加当前地区理赔汇总。" />
-    {readyCode !== props.code && !error && <div className="map-status" role="status"><span className="spinner" />{mapReady ? '正在加载行政区与数据…' : '正在加载 Mapbox 地球…'}</div>}
+    {!mapReady && !error && <div className="map-status" role="status"><span className="spinner" />正在加载 Mapbox 地球…</div>}
     {error && <div className="map-status map-error mapbox-error" role="alert"><strong>Mapbox 地图暂不可用</strong><span>{error}</span><button onClick={() => setRetry(value => value + 1)}>重试</button></div>}
   </div>;
 });

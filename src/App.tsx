@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowRight, Banknote, Check, ChevronLeft, ChevronRight, CloudSun, FileText, FileWarning, Globe2, Languages, Layers, LocateFixed, MapPin, Maximize, Minus, Monitor, Moon, Plus, RefreshCw, Search, ShieldCheck, ShieldX, SlidersHorizontal, Sparkles, Sun, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowRight, Banknote, ChevronLeft, ChevronRight, CloudSun, FileText, FileWarning, Globe2, Languages, Layers, LocateFixed, Lock, MapPin, Maximize, Minus, Plus, RefreshCw, Search, ShieldCheck, ShieldX, SlidersHorizontal, Sparkles, Unlock, X } from 'lucide-react';
 import { GlassButton, GlassContent, GlassScene, GlassSurface, GlassSwitch } from '@glass-sdk/liquid-glass';
 import type { ClaimPage, Metric, Region, RegionStat, Weather, Warning } from '../shared/types';
 import { dateOffset, money, queryString, useApi, type Meta, type Summary } from './api';
@@ -10,33 +10,16 @@ import { activeRisks, riskDurations, riskNames, severity } from '../shared/weath
 import type { WeatherSelection } from './weather-layout';
 import { heatAreaColors } from './claims-heat';
 import { mapboxHeatAreaColors } from './mapbox-areas';
-import type { MapboxColorScheme } from './mapbox-theme';
 import type { MapboxLanguage } from './mapbox-language';
 
 const MapView = lazy(() => import('./MapView').then(module => ({ default: module.MapView })));
 const MapboxMapView = lazy(() => import('./MapboxMapView').then(module => ({ default: module.MapboxMapView })));
 const mapboxTokenConfigured = Boolean(import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim());
-type ThemeMode = 'system' | MapboxColorScheme;
-const themeStorageKey = 'travel-risk-map-theme-mode';
-const themeModeLabel: Record<ThemeMode, string> = { system: '跟随系统', light: '浅色', dark: '深色' };
-const themeModeOptions = [
-  { mode: 'system', label: '跟随系统', icon: Monitor },
-  { mode: 'light', label: '浅色', icon: Sun },
-  { mode: 'dark', label: '深色', icon: Moon },
-] as const;
-
-function readThemeMode(): ThemeMode {
-  try {
-    const value = window.localStorage.getItem(themeStorageKey);
-    if (value === 'light' || value === 'dark' || value === 'system') return value;
-  } catch { /* Storage may be unavailable in restricted browser contexts. */ }
-  return 'system';
-}
 
 const number = (value?: number | null) => value == null ? '—' : value.toLocaleString('zh-CN');
 const timestamp = (value?: string) => value ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value)) : '—';
 
-function SummaryCards({ summary, commercial = false, amountMetric = true, amountUnit = '元', glass = false }: { summary?: Summary; commercial?: boolean; amountMetric?: boolean; amountUnit?: string; glass?: boolean }) {
+function SummaryCards({ summary, commercial = false, amountMetric = true, amountUnit = '元', glass = false, city, claimsDetails = false, onClaimDetails }: { summary?: Summary; commercial?: boolean; amountMetric?: boolean; amountUnit?: string; glass?: boolean; city?: Region; claimsDetails?: boolean; onClaimDetails?: () => void }) {
   const showAmounts = amountMetric && summary?.disclosure?.amounts !== 'withheld';
   const countValue = summary?.disclosure?.totalCountSuppressed || summary?.totalCount == null
     ? summary ? '受限' : '—' : number(summary.totalCount);
@@ -52,7 +35,7 @@ function SummaryCards({ summary, commercial = false, amountMetric = true, amount
       { label: '事故概率', value: summary?.accidentRate == null ? '待接入' : summary.accidentRate.toFixed(1), unit: summary?.accidentRate == null ? '分母' : '‰', icon: Activity, tone: 'rate' },
     ] as const;
   const Card = glass ? GlassSurface : 'div';
-  return <div className="summary-cards" aria-label="当前范围数据摘要">{cards.map(card => <Card className={`summary-card summary-card-${card.tone}`} key={card.label} {...(glass ? { material: 'clear' as const, radius: 11, refraction: 8, interactive: false } : {})}><card.icon size={17} aria-hidden="true" /><div><span>{card.label}</span><strong>{card.value}<small>{card.unit}</small></strong></div></Card>)}</div>;
+  return <div className="summary-cards" aria-label="当前范围数据摘要">{cards.map(card => <Card className={`summary-card summary-card-${card.tone}`} key={card.label} {...(glass ? { material: 'clear' as const, radius: 11, refraction: 8, interactive: false } : {})}><card.icon size={17} aria-hidden="true" /><div>{card.tone === 'claims' && claimsDetails && city?.level === 'city' && onClaimDetails ? <div className="summary-card-detail-heading"><span>{card.label}</span><button className="summary-card-detail-button" aria-label={`查看${city.name}报案明细`} title={`查看${city.name}报案明细`} onClick={onClaimDetails}><FileText size={12} /></button></div> : <span>{card.label}</span>}<strong>{card.value}<small>{card.unit}</small></strong></div></Card>)}</div>;
 }
 
 function Failure({ message, retry }: { message: string; retry: () => void }) {
@@ -129,14 +112,13 @@ function Workspace({ meta }: { meta: Meta }) {
   const [heatVisible, setHeatVisible] = useState(true);
   const [weatherDrawerOpen, setWeatherDrawerOpen] = useState(false);
   const [claimsDrawerOpen, setClaimsDrawerOpen] = useState(false);
+  const [cityClaimsOpen, setCityClaimsOpen] = useState(false);
   const [tab, setTab] = useState<'claims' | 'weather'>('claims');
   const [search, setSearch] = useState('');
   const [topbarSearchOpen, setTopbarSearchOpen] = useState(false);
   const [mapEngine, setMapEngine] = useState<'svg' | 'mapbox'>(() => new URLSearchParams(window.location.search).get('map') === 'svg' ? 'svg' : 'mapbox');
+  const [rotationPaused, setRotationPaused] = useState(false);
   const [mapLanguage, setMapLanguage] = useState<MapboxLanguage>('en');
-  const [themeMode, setThemeMode] = useState<ThemeMode>(readThemeMode);
-  const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [listSearch, setListSearch] = useState('');
   const [forecastCity, setForecastCity] = useState('330100');
@@ -146,8 +128,6 @@ function Workspace({ meta }: { meta: Meta }) {
   const rankingItems = useRef(new Map<string, HTMLButtonElement>());
   const map = useRef<MapHandle>(null);
   const mapPanel = useRef<HTMLElement>(null);
-  const themePicker = useRef<HTMLDivElement>(null);
-  const colorScheme: MapboxColorScheme = themeMode === 'system' ? systemPrefersDark ? 'dark' : 'light' : themeMode;
   const validDates = !!start && !!end && start <= end;
   const parameters = commercial
     ? { start: earliestDate || start, end: meta.latestDate, type: 'all', province: province?.adcode, city: city?.adcode, metric }
@@ -157,36 +137,9 @@ function Workspace({ meta }: { meta: Meta }) {
   const weatherFill = !__COMMERCIAL_BUILD__ && weatherVisible && !!weather.data && !weather.loading && !weather.error && !weather.data.stale;
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const update = () => setSystemPrefersDark(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-
-  useEffect(() => {
-    try { window.localStorage.setItem(themeStorageKey, themeMode); } catch { /* Storage may be unavailable in restricted browser contexts. */ }
-  }, [themeMode]);
-
-  useEffect(() => {
     document.body.classList.toggle('mapbox-preview-active', mapEngine === 'mapbox');
     return () => document.body.classList.remove('mapbox-preview-active');
   }, [mapEngine]);
-
-  useEffect(() => {
-    document.body.dataset.mapboxColorScheme = colorScheme;
-  }, [colorScheme]);
-
-  useEffect(() => () => { delete document.body.dataset.mapboxColorScheme; }, []);
-
-  useEffect(() => {
-    if (!themeMenuOpen) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!themePicker.current?.contains(event.target as Node)) setThemeMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [themeMenuOpen]);
 
   useEffect(() => {
     const closePanels = (event: KeyboardEvent) => {
@@ -194,7 +147,7 @@ function Workspace({ meta }: { meta: Meta }) {
       setFiltersOpen(false);
       setWeatherDrawerOpen(false);
       setClaimsDrawerOpen(false);
-      setThemeMenuOpen(false);
+      setCityClaimsOpen(false);
     };
     window.addEventListener('keydown', closePanels);
     return () => window.removeEventListener('keydown', closePanels);
@@ -226,12 +179,26 @@ function Workspace({ meta }: { meta: Meta }) {
   function toggleWeatherDrawer() {
     const opening = !weatherDrawerOpen;
     setWeatherDrawerOpen(opening);
-    if (opening && window.matchMedia('(max-width: 760px)').matches) setClaimsDrawerOpen(false);
+    if (opening) {
+      setFiltersOpen(false);
+      if (window.matchMedia('(max-width: 760px)').matches) setClaimsDrawerOpen(false);
+    }
   }
   function toggleClaimsDrawer() {
     const opening = !claimsDrawerOpen;
     setClaimsDrawerOpen(opening);
-    if (opening && window.matchMedia('(max-width: 760px)').matches) setWeatherDrawerOpen(false);
+    if (opening) {
+      setFiltersOpen(false);
+      if (window.matchMedia('(max-width: 760px)').matches) setWeatherDrawerOpen(false);
+    }
+  }
+  function toggleFilters() {
+    const opening = !filtersOpen;
+    setFiltersOpen(opening);
+    if (opening) {
+      setClaimsDrawerOpen(false);
+      setWeatherDrawerOpen(false);
+    }
   }
   const regions = summary.data?.regions || [];
   const mapRegions: (Omit<RegionStat, 'count' | 'paidFen'> & { count: number; paidFen: number })[] = regions.map(region => ({ ...region, count: region.suppressed ? 0 : region.count ?? 0, paidFen: region.suppressed ? 0 : region.paidFen ?? 0 }));
@@ -261,7 +228,7 @@ function Workspace({ meta }: { meta: Meta }) {
   function refresh() { summary.retry(); weather.retry(); }
   function renderClaimsPanel() {
     return <div className="ranking-panel" role="tabpanel"><div className="ranking-heading"><div><h3>{currentName}{title}排行</h3><p>{currentName}数据 · {type === 'all' ? '全部案件' : type} · {start.replaceAll('-', '.')}—{end.replaceAll('-', '.')}</p></div><span className="count-badge">{regions.length} 个地区</span></div>
-      <SummaryCards summary={summary.data} commercial={commercial} amountMetric={features.amountMetric} amountUnit={amountUnit} glass={mapEngine === 'mapbox'} />
+      <SummaryCards summary={summary.data} commercial={commercial} amountMetric={features.amountMetric} amountUnit={amountUnit} glass={mapEngine === 'mapbox'} city={city} claimsDetails={features.claimsDetails} onClaimDetails={() => setCityClaimsOpen(true)} />
       {commercial && meta.coverage && <div className="data-coverage" aria-label="商业数据覆盖质量"><p>数据批次 {meta.dataInfo?.version.slice(0, 12)} · 按报案日期 · 覆盖完整数据期间</p><p>纳入统计 {number(meta.coverage.includedCount)} 件 · 可定位 {number(meta.coverage.locatedCount)} 件</p><p>地点待核实 {number(meta.coverage.unknownLocationCount)} 件 · 类型未映射 {number(meta.coverage.unknownTypeCount)} 件</p><p>地域覆盖率 {meta.coverage.locationCoverageRate == null ? '—' : `${(meta.coverage.locationCoverageRate * 100).toFixed(1)}%`} · 待复核记录 {number(meta.coverage.unresolvedIssueRecords)} 件</p><small>低于展示阈值或可能由合计推算的质量指标已隐藏。</small></div>}
       {pilot && <div className="data-coverage" aria-label="理赔数据口径与覆盖"><p>按报案日期 · 原始状态保留 · 金额单位/实付口径待确认</p><p>本级记录 {number(summary.data?.totalCount ?? undefined)} 件 · 金额 {summary.data ? money(summary.data.totalPaidFen ?? 0) : '—'}</p><p>未明确到下一级：{number(summary.data?.unallocatedCount ?? undefined)} 件 · 金额 {summary.data ? money(summary.data.unallocatedPaidFen || 0) : '—'}</p><p>{province || city ? '下级地区仅展示可可靠定位的记录。' : '地点未明确的记录不计入地图颜色，也不能确认是否境内。'}</p>{features.claimsDetails && <div className="coverage-actions"><button className="text-button" onClick={() => setScopeDetails('all')}>查看本级脱敏明细</button><button className="text-button" onClick={() => setScopeDetails('unallocated')}>查看下级未明确记录</button></div>}</div>}
       <label className="list-search"><Search size={14} /><input aria-label="筛选当前地区列表" placeholder={`查找${title}`} value={listSearch} onChange={e => setListSearch(e.target.value)} /></label>
@@ -299,11 +266,11 @@ function Workspace({ meta }: { meta: Meta }) {
       {summary.error ? <Failure message={summary.error} retry={summary.retry} /> : <Suspense fallback={<div className="map-status"><span className="spinner" />正在加载地图…</div>}>
         {mapEngine === 'mapbox'
           ? mapboxTokenConfigured
-            ? <MapboxMapView ref={map} code={code} regions={mapRegions} allRegions={allRegions} warnings={weatherEnabled ? matchingWarnings : []} metric={metric} heatVisible={heatVisible} weatherVisible={weatherFill} hoveredCode={hoveredCode} canNavigate={!commercial} commercial={commercial} colorScheme={colorScheme} language={mapLanguage} onSelect={region => { if (!commercial) selectRegion(region); }} onHover={hoverMap} busy={summary.loading || !validDates} />
+            ? <MapboxMapView ref={map} code={code} regions={mapRegions} allRegions={allRegions} warnings={weatherEnabled ? matchingWarnings : []} metric={metric} heatVisible={heatVisible} weatherVisible={weatherFill} hoveredCode={hoveredCode} canNavigate={!commercial} commercial={commercial} language={mapLanguage} rotationPaused={rotationPaused} onSelect={region => { if (!commercial) selectRegion(region); }} onHover={hoverMap} busy={summary.loading || !validDates} />
             : <div className="map-container mapbox-container mapbox-placeholder" role="alert"><div className="mapbox-setup-message"><strong>Mapbox 地球视图需要访问令牌</strong><span>在 .env.local 设置 VITE_MAPBOX_ACCESS_TOKEN 后重启服务</span></div></div>
           : <MapView ref={map} code={code} regions={mapRegions} metric={metric} warnings={weatherEnabled ? matchingWarnings : []} allRegions={allRegions} heatVisible={heatVisible} weatherVisible={weatherFill} hoveredCode={hoveredCode} canNavigate={!commercial} commercial={commercial} onHover={hoverMap} onWeatherSelect={weatherEnabled ? openWeather : () => {}} busy={summary.loading || !validDates} onSelect={region => { if (!commercial) selectRegion(region); }} />}
       </Suspense>}
-      <div className="map-controls"><button aria-label="放大地图" title="放大" onClick={() => map.current?.zoom(1.3)}><Plus size={18} /></button><button aria-label="缩小地图" title="缩小" onClick={() => map.current?.zoom(1 / 1.3)}><Minus size={18} /></button><button aria-label="重置地图视角" title="重置视角" onClick={() => map.current?.reset()}><LocateFixed size={18} /></button><button aria-label="全屏地图" title="全屏地图" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void mapPanel.current?.requestFullscreen().catch(() => {}); }}><Maximize size={16} /></button></div>
+      <div className="map-controls"><button aria-label="放大地图" title="放大" onClick={() => map.current?.zoom(1.3)}><Plus size={18} /></button><button aria-label="缩小地图" title="缩小" onClick={() => map.current?.zoom(1 / 1.3)}><Minus size={18} /></button><button aria-label="重置地图视角" title="重置视角" onClick={() => map.current?.reset()}><LocateFixed size={18} /></button>{mapEngine === 'mapbox' && <button aria-label={rotationPaused ? '恢复地球旋转' : '暂停地球旋转'} title={rotationPaused ? '恢复地球旋转' : '暂停地球旋转'} aria-pressed={rotationPaused} onClick={() => setRotationPaused(paused => !paused)}>{rotationPaused ? <Lock size={17} /> : <Unlock size={17} />}</button>}<button aria-label="全屏地图" title="全屏地图" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void mapPanel.current?.requestFullscreen().catch(() => {}); }}><Maximize size={16} /></button></div>
     </div>;
   }
 
@@ -330,43 +297,24 @@ function Workspace({ meta }: { meta: Meta }) {
   </div>;
 
   const mapboxLayout = mapEngine === 'mapbox';
-  return <main className={`map-workspace${pilot ? ' pilot-workspace' : ''}${mapboxLayout ? ' mapbox-workspace-active' : ''}${topbarSearchOpen ? ' map-search-open' : ''}`} data-weather-open={weatherDrawerOpen} data-claims-open={claimsDrawerOpen}>
+  return <main className={`map-workspace${pilot ? ' pilot-workspace' : ''}${mapboxLayout ? ' mapbox-workspace-active' : ''}${topbarSearchOpen ? ' map-search-open' : ''}`} data-weather-open={weatherDrawerOpen} data-claims-open={claimsDrawerOpen} data-controls-open={filtersOpen}>
     {mapboxLayout ? <section className="map-panel panel mapbox-preview-panel" ref={mapPanel}>
       <GlassScene className="mapbox-glass-scene" material="clear" appearance="light" motion="full" maxSurfaces={32}>
-        <GlassContent className="mapbox-glass-content">{renderMapStage(false)}{renderMapLegend()}</GlassContent>
+        <GlassContent className="mapbox-glass-content">{renderMapStage(false)}</GlassContent>
         <header className="mapbox-topbar">
           <div className="mapbox-brand"><span className="mapbox-brand-image"><img src="/brand/baoyou-logo-ai-transparent.png" alt="保游网" /></span><span className="mapbox-brand-name" aria-hidden="true">保游网</span><span className="mapbox-brand-divider" aria-hidden="true" /><h1>旅行风险地图</h1></div>
-          <div className="mapbox-hierarchy"><Breadcrumbs province={province} city={city} onNational={goNational} onProvince={goProvince} /></div>
+          <div className="mapbox-hierarchy">{(province || city) && <Breadcrumbs province={province} city={city} onNational={goNational} onProvince={goProvince} />}</div>
           <nav className="mapbox-top-nav" aria-label="地图导航">
             {mapboxSearch}
             <GlassButton className="mapbox-top-action" material="clear" radius={11} aria-label={mapLanguage === 'zh-Hans' ? '切换地图为英文' : '切换地图为中文'} title={mapLanguage === 'zh-Hans' ? '切换地图为英文' : '切换地图为中文'} aria-pressed={mapLanguage === 'zh-Hans'} onClick={() => setMapLanguage(language => language === 'zh-Hans' ? 'en' : 'zh-Hans')}><Languages size={16} /><span>{mapLanguage === 'zh-Hans' ? 'English' : '中文'}</span></GlassButton>
             {weatherEnabled && <GlassButton className={`mapbox-top-action${weatherDrawerOpen ? ' is-active' : ''}`} material="clear" radius={11} aria-label="天气 API" title="天气 API" aria-pressed={weatherDrawerOpen} onClick={toggleWeatherDrawer}><CloudSun size={16} /><span>天气</span>{warningCount !== undefined && <small>{warningCount}</small>}</GlassButton>}
             <GlassButton className={`mapbox-top-action${claimsDrawerOpen ? ' is-active' : ''}`} material="clear" radius={11} aria-label="理赔数据" title="理赔数据" aria-pressed={claimsDrawerOpen} onClick={toggleClaimsDrawer}><FileText size={16} /><span>理赔</span></GlassButton>
-            <GlassButton className={`mapbox-top-action mapbox-control-trigger${filtersOpen ? ' is-active' : ''}`} material="clear" radius={11} aria-label="地图控制" title="地图控制" aria-expanded={filtersOpen} aria-controls="mapbox-controls-popover" onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal size={16} /><span>控制</span>{(type !== 'all' || period !== (pilot ? 'all' : '30')) && <i />}</GlassButton>
-            <div className="mapbox-theme-picker" ref={themePicker} onKeyDown={event => {
-              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-              event.preventDefault();
-              const options = [...(themePicker.current?.querySelectorAll<HTMLButtonElement>('.mapbox-theme-option') || [])];
-              const activeIndex = options.indexOf(document.activeElement as HTMLButtonElement);
-              const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
-                : activeIndex < 0 ? event.key === 'ArrowDown' ? 0 : options.length - 1
-                  : (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-              options[nextIndex]?.focus();
-            }}>
-              <GlassButton className={`mapbox-top-action mapbox-theme-trigger${themeMenuOpen ? ' is-active' : ''}`} material="clear" radius={11} aria-label={`主题模式：${themeModeLabel[themeMode]}`} title={`主题模式：${themeModeLabel[themeMode]}`} aria-haspopup="menu" aria-expanded={themeMenuOpen} onClick={() => setThemeMenuOpen(open => !open)}>
-                {themeMode === 'system' ? <Monitor size={16} /> : colorScheme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
-              </GlassButton>
-              {themeMenuOpen && <div className="mapbox-theme-menu" role="menu" aria-label="地图明暗模式">
-                {themeModeOptions.map(option => <button key={option.mode} type="button" role="menuitemradio" aria-checked={themeMode === option.mode} className="mapbox-theme-option" onClick={() => { setThemeMode(option.mode); setThemeMenuOpen(false); }}>
-                  <option.icon size={15} /><span>{option.label}</span>{themeMode === option.mode && <Check size={14} />}
-                </button>)}
-              </div>}
-            </div>
+            <GlassButton className={`mapbox-top-action mapbox-control-trigger${filtersOpen ? ' is-active' : ''}`} material="clear" radius={11} aria-label="地图控制" title="地图控制" aria-expanded={filtersOpen} aria-controls="mapbox-controls-popover" onClick={toggleFilters}><SlidersHorizontal size={16} /><span>控制</span>{(type !== 'all' || period !== (pilot ? 'all' : '30')) && <i />}</GlassButton>
           </nav>
         </header>
 
-        <GlassSurface id="mapbox-controls-popover" className="mapbox-controls-popover" role="region" aria-label="地图控制" material="clear" appearance="light" radius={10} refraction={24} interactive={false} data-open={filtersOpen} aria-hidden={!filtersOpen} inert={!filtersOpen}>
-          <div className="mapbox-popover-heading"><div><span>MAP CONTROLS</span><h2>图层与筛选</h2></div><GlassButton className="icon-button" size="icon-sm" material="clear" radius={10} aria-label="关闭地图控制" onClick={() => setFiltersOpen(false)}><X size={17} /></GlassButton></div>
+        <GlassSurface id="mapbox-controls-popover" className="mapbox-controls-popover" role="region" aria-label="地图控制" material="clear" appearance="light" radius={20} refraction={24} interactive={false} data-open={filtersOpen} aria-hidden={!filtersOpen} inert={!filtersOpen}>
+          <div className="mapbox-popover-heading"><div><span>MAP CONTROLS</span><h2><SlidersHorizontal size={16} />图层与筛选</h2></div><GlassButton className="icon-button" size="icon-sm" material="clear" radius={10} aria-label="关闭地图控制" onClick={() => setFiltersOpen(false)}><X size={17} /></GlassButton></div>
           <div className="mapbox-layer-controls">
             <div className="mapbox-layer-control"><span><Layers size={16} /><span><strong>理赔热力</strong><small>按地区显示历史案件分布</small></span></span><GlassSwitch appearance="light" tint="#338bd4" checked={heatVisible && !weatherFill} aria-label="显示理赔热力图层" onCheckedChange={checked => { setHeatVisible(checked); if (checked) setWeatherVisible(false); }} /></div>
             {weatherEnabled && <div className="mapbox-layer-control"><span><CloudSun size={16} /><span><strong>天气预警</strong><small>显示未来 7 天风险区域</small></span></span><GlassSwitch appearance="light" tint="#28b7aa" checked={weatherVisible} aria-label="显示天气预警图层" onCheckedChange={checked => { setWeatherVisible(checked); setHeatVisible(!checked); }} /></div>}
@@ -393,7 +341,7 @@ function Workspace({ meta }: { meta: Meta }) {
           <div className="map-heading-context"><Breadcrumbs province={province} city={city} onNational={goNational} onProvince={goProvince} /><div className="segmented map-engine-toggle"><button aria-label="切换到 Mapbox 全球地球" title="切换到 Mapbox 全球地球" onClick={() => setMapEngine('mapbox')}>Mapbox 全球地球</button></div></div>
           <div className="map-heading-actions">
             <div className={`map-nav-search${topbarSearchOpen ? ' is-open' : ''}`}>{topbarSearchOpen ? <><Search size={16} aria-hidden="true" /><input autoFocus aria-label="搜索省市区县" placeholder="搜索省、市、区县" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { setSearch(''); setTopbarSearchOpen(false); } }} /><button className="map-nav-icon" aria-label="关闭搜索" title="关闭搜索" onClick={() => { setSearch(''); setTopbarSearchOpen(false); }}><X size={15} /></button>{search.trim() && <div className="search-results map-nav-search-results">{results.length ? results.map(r => <button key={r.adcode} onClick={() => selectRegion(r)}><MapPin size={14} /><span>{r.name}<small>{meta.provinces.find(p => p.adcode === r.provinceCode)?.name} · {r.level === 'district' ? '区县' : r.level === 'city' ? '城市' : '省级'}</small></span><ChevronRight size={14} /></button>) : <p>未找到匹配地区</p>}</div>}</> : <button className="map-nav-icon" aria-label="搜索目的地" title="搜索目的地" onClick={() => setTopbarSearchOpen(true)}><Search size={17} /></button>}</div>
-            {!commercial && <button className={`map-filter-button ${filtersOpen ? 'active' : ''}`} aria-label="筛选与搜索" aria-expanded={filtersOpen} aria-controls="map-filters" onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal size={16} /><span>筛选与搜索</span></button>}
+            {!commercial && <button className={`map-filter-button ${filtersOpen ? 'active' : ''}`} aria-label="筛选与搜索" aria-expanded={filtersOpen} aria-controls="map-filters" onClick={toggleFilters}><SlidersHorizontal size={16} /><span>筛选与搜索</span></button>}
             {features.amountMetric && <div className="segmented" aria-label="热力指标"><button className={metric === 'amount' ? 'active' : ''} aria-pressed={metric === 'amount'} onClick={() => setMetric('amount')}>{amountLabel}</button><button className={metric === 'count' ? 'active' : ''} aria-pressed={metric === 'count'} onClick={() => setMetric('count')}>案件数量</button></div>}
             <label className="layer-toggle"><Layers size={15} />理赔热力<input type="checkbox" aria-label="显示理赔热力图层" checked={heatVisible && !weatherFill} onChange={e => { setHeatVisible(e.target.checked); if (e.target.checked) setWeatherVisible(false); }} /><span className="switch" /></label>
             {weatherEnabled && <label className="layer-toggle"><CloudSun size={15} />天气预警<input type="checkbox" aria-label="显示天气预警图层" checked={weatherVisible} onChange={e => { setWeatherVisible(e.target.checked); setHeatVisible(!e.target.checked); }} /><span className="switch" /></label>}
@@ -410,6 +358,7 @@ function Workspace({ meta }: { meta: Meta }) {
     {weatherEnabled && weatherSelection && <WeatherDrawer selection={weatherSelection} dates={riskDates} source={weather.data?.source} issuedAt={weather.data?.issuedAt} onClose={() => setWeatherSelection(undefined)} onFocus={() => { setWeatherSelection(undefined); map.current?.focus(weatherSelection.region); }} />}
     {features.claimsDetails && scopeDetails && <DistrictDrawer district={city || province || { adcode: '100000', name: '全国', provinceCode: '', parentCode: '', level: 'province', center: [0, 0] }} meta={meta} filters={{ start, end, type, ...(scopeDetails === 'unallocated' ? { unallocated: '1' as const } : {}) }} onType={setType} onClose={() => setScopeDetails(undefined)} />}
     {features.claimsDetails && district && <DistrictDrawer key={district.adcode} district={district} meta={meta} filters={{ start, end, type }} onType={setType} onClose={() => setDistrict(undefined)} />}
+    {features.claimsDetails && city && cityClaimsOpen && <CityClaimsDialog key={city.adcode} city={city} meta={meta} filters={{ start, end, type }} onClose={() => setCityClaimsOpen(false)} />}
   </main>;
 }
 
@@ -447,6 +396,19 @@ function Modal({ children, onClose, className, label }: { children: React.ReactN
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = dialog.current!; d.showModal(); const previous = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { d.close(); document.body.style.overflow = previous; }; }, []);
   return <dialog className={className} ref={dialog} aria-label={label} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === e.currentTarget) { const rect = e.currentTarget.getBoundingClientRect(); if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) onClose(); } }}>{children}</dialog>;
+}
+function CityClaimsDialog({ city, meta, filters, onClose }: { city: Region; meta: Meta; filters: { start: string; end: string; type: string }; onClose: () => void }) {
+  const [page, setPage] = useState(1);
+  const cases = useApi<ClaimPage>(`risk/claims?${queryString({ ...filters, city: city.adcode, page, pageSize: 8 })}`);
+  const provinceName = meta.provinces.find(province => province.adcode === city.provinceCode)?.name;
+  return <Modal className="city-claims-dialog" label={`${city.name}报案明细`} onClose={onClose}>
+    <div className="city-claims-header"><div><div className="eyebrow">CLAIM DETAILS</div><h2>{city.name}<span>报案明细</span></h2><p>{[provinceName, city.name].filter(Boolean).join(' / ')}</p></div><button className="icon-button" aria-label={`关闭${city.name}报案明细`} onClick={onClose}><X size={20} /></button></div>
+    <div className="city-claims-body"><div className="city-claims-scope"><span>统计范围</span><strong>{filters.start} 至 {filters.end}</strong><span>案件类型</span><strong>{filters.type === 'all' ? '全部类型' : filters.type}</strong></div>
+      <div className="drawer-section-heading"><h3>案件明细</h3>{cases.data && <span className="count-badge">共 {number(cases.data.total)} 件</span>}</div>
+      <div className="table-description"><span>{meta.dataset ? '按报案日期' : '按出险日期'}</span><span><ArrowDown size={12} />{meta.dataset ? '源表金额降序' : '赔付金额降序'}</span></div>
+      {cases.error ? <Failure message={cases.error} retry={cases.retry} /> : cases.loading ? <div className="list-placeholder" role="status">正在加载案件明细…</div> : cases.data?.total ? <><div className="claims-table"><table><thead><tr><th>{meta.dataset ? '脱敏编号 / 报案日期' : '演示案件编号 / 出险日期'}</th><th>案件类型</th><th>{meta.dataset ? '源表理赔金额（单位待确认）' : '赔付金额（元）'}</th></tr></thead><tbody>{cases.data.items.map(claim => <tr key={claim.id}><td><strong>{claim.id}</strong><small>{meta.dataset ? claim.reportedOn : claim.occurredOn}</small></td><td><span className="claim-type">{claim.type}</span></td><td>{money(claim.paidFen, false)}</td></tr>)}</tbody></table></div><div className="pagination"><span>共 {number(cases.data.total)} 件</span><div><button className="icon-button" aria-label="上一页案件" disabled={page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={16} /></button><span>{page} / {Math.max(1, Math.ceil(cases.data.total / 8))}</span><button className="icon-button" aria-label="下一页案件" disabled={page * 8 >= cases.data.total} onClick={() => setPage(value => value + 1)}><ChevronRight size={16} /></button></div></div></> : <div className="empty-state"><FileText size={32} /><p>当前条件下暂无匹配记录</p></div>}
+    </div>
+  </Modal>;
 }
 function DistrictDrawer({ district, meta, filters, onType, onClose }: { district: Region; meta: Meta; filters: { start: string; end: string; type: string; unallocated?: '1' }; onType: (type: string) => void; onClose: () => void }) {
   const [page, setPage] = useState(1);
