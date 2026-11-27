@@ -1,0 +1,6 @@
+name = "baoyou-travel-risk-map"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-11-16"
+
+[vars]
+CLAIMS_PUBLIC_API_MODE = "test-snapshot"

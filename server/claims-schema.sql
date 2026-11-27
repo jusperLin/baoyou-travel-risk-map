@@ -23,11 +23,19 @@ ALTER TABLE claim_source_record DROP CONSTRAINT IF EXISTS claim_source_record_ba
 ALTER TABLE claim_source_record ADD CONSTRAINT claim_source_record_batch_source_key UNIQUE (batch_id, source_system, source_id);
 CREATE TABLE IF NOT EXISTS claim_case (
   batch_id TEXT REFERENCES claim_import_batch(id), display_id TEXT NOT NULL,
-  reported_on DATE NOT NULL, province_code TEXT, city_code TEXT, district_code TEXT,
+  occurred_at TIMESTAMPTZ, reported_on DATE, closed_on DATE, closed_window_start DATE, closed_window_end_exclusive DATE,
+  province_code TEXT, city_code TEXT, district_code TEXT,
   claim_type TEXT NOT NULL, amount_minor BIGINT NOT NULL, public_record JSONB NOT NULL,
   PRIMARY KEY (batch_id, display_id)
 );
+ALTER TABLE claim_case ALTER COLUMN reported_on DROP NOT NULL;
+ALTER TABLE claim_case ADD COLUMN IF NOT EXISTS closed_on DATE;
+ALTER TABLE claim_case ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ;
+ALTER TABLE claim_case ADD COLUMN IF NOT EXISTS closed_window_start DATE;
+ALTER TABLE claim_case ADD COLUMN IF NOT EXISTS closed_window_end_exclusive DATE;
 CREATE INDEX IF NOT EXISTS claim_case_date_region ON claim_case(batch_id, reported_on, province_code, city_code, district_code);
+CREATE INDEX IF NOT EXISTS claim_case_closed_date_region ON claim_case(batch_id, closed_on, province_code, city_code, district_code);
+CREATE INDEX IF NOT EXISTS claim_case_closed_window_region ON claim_case(batch_id, closed_window_start, closed_window_end_exclusive, province_code, city_code, district_code);
 CREATE INDEX IF NOT EXISTS claim_case_type ON claim_case(batch_id, claim_type);
 CREATE INDEX IF NOT EXISTS claim_case_batch_date_type ON claim_case(batch_id, reported_on, claim_type);
 CREATE TABLE IF NOT EXISTS claim_current_batch (
@@ -39,7 +47,7 @@ CREATE TABLE IF NOT EXISTS claim_operation_lock (
 INSERT INTO claim_operation_lock(singleton) VALUES (1) ON CONFLICT (singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS claim_batch_release (
   batch_id TEXT PRIMARY KEY REFERENCES claim_import_batch(id),
-  reviewed_by TEXT NOT NULL, change_reference TEXT NOT NULL,
+  reviewed_by TEXT, release_mode TEXT NOT NULL DEFAULT 'manual' CHECK (release_mode IN ('manual','automatic')), change_reference TEXT NOT NULL,
   reviewed_at TIMESTAMPTZ NOT NULL, amount_metric_approved BOOLEAN NOT NULL DEFAULT FALSE,
   amount_metric_approval_reference TEXT, amount_metric_currency TEXT,
   amount_metric_unit TEXT, amount_metric_definition TEXT,
@@ -47,6 +55,8 @@ CREATE TABLE IF NOT EXISTS claim_batch_release (
   unresolved_acknowledged BOOLEAN NOT NULL DEFAULT FALSE,
   batch_checksum TEXT
 );
+ALTER TABLE claim_batch_release ALTER COLUMN reviewed_by DROP NOT NULL;
+ALTER TABLE claim_batch_release ADD COLUMN IF NOT EXISTS release_mode TEXT NOT NULL DEFAULT 'manual';
 ALTER TABLE claim_batch_release ADD COLUMN IF NOT EXISTS amount_metric_approved BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE claim_batch_release ADD COLUMN IF NOT EXISTS amount_metric_approval_reference TEXT;
 ALTER TABLE claim_batch_release ADD COLUMN IF NOT EXISTS amount_metric_currency TEXT;
@@ -81,6 +91,7 @@ DROP VIEW IF EXISTS claim_active_dataset;
 CREATE VIEW claim_active_dataset AS
   WITH active AS (
     SELECT b.id, b.imported_at, r.reviewed_at, r.unresolved_count, r.unresolved_acknowledged,
+           COALESCE(b.audit->>'dateBasis', 'reported') AS date_basis,
            b.audit->>'earliestDate' AS earliest_date, b.audit->>'latestDate' AS latest_date,
            r.amount_metric_approved AND r.amount_metric_approval_reference IS NOT NULL
              AND r.amount_metric_currency IS NOT NULL AND r.amount_metric_unit IS NOT NULL
@@ -119,7 +130,7 @@ CREATE VIEW claim_active_dataset AS
   )
   SELECT id AS version, imported_at, reviewed_at,
          CASE WHEN unresolved_count = 0 THEN FALSE WHEN unresolved_count >= 10 THEN unresolved_acknowledged ELSE NULL END AS unresolved_acknowledged,
-         earliest_date, latest_date,
+         earliest_date, latest_date, date_basis,
          amount_metric_approved, amount_metric_currency, amount_metric_unit, amount_metric_definition,
          CASE WHEN coverage_safe THEN included_count ELSE NULL END AS included_count,
          CASE WHEN coverage_safe THEN included_count - unknown_location_count ELSE NULL END AS located_count,
@@ -132,9 +143,10 @@ CREATE VIEW claim_active_dataset AS
 -- The API role receives aggregated results only; it cannot SELECT individual claim rows.
 DROP FUNCTION IF EXISTS claim_public_summary(date, date, text, text, text, boolean, boolean);
 DROP FUNCTION IF EXISTS claim_public_summary(date, date, text, text, text, boolean, boolean, text);
+DROP FUNCTION IF EXISTS claim_public_summary(date, date, text, text, text, boolean, boolean, text, text, boolean);
 CREATE FUNCTION claim_public_summary(
   p_start date, p_end date, p_type text, p_province text, p_city text,
-  p_direct_province boolean, p_include_amount boolean, p_expected_batch text
+  p_direct_province boolean, p_include_amount boolean, p_expected_batch text,p_district text,p_unallocated boolean
 ) RETURNS TABLE(child_code text, claim_count bigint, amount_minor numeric, suppressed boolean, scope_suppressed boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public
@@ -143,39 +155,48 @@ DECLARE
   active_batch TEXT;
   earliest DATE;
   latest DATE;
+  active_date_basis TEXT;
   amount_approved BOOLEAN;
 BEGIN
   SELECT c.batch_id, (b.audit->>'earliestDate')::date, (b.audit->>'latestDate')::date,
+         COALESCE(b.audit->>'dateBasis', 'reported'),
          COALESCE(r.amount_metric_approved AND r.amount_metric_approval_reference IS NOT NULL
            AND r.amount_metric_currency IS NOT NULL AND r.amount_metric_unit IS NOT NULL
            AND r.amount_metric_definition IS NOT NULL, FALSE)
-    INTO active_batch, earliest, latest, amount_approved
+    INTO active_batch, earliest, latest, active_date_basis, amount_approved
     FROM public.claim_current_batch c
     JOIN public.claim_import_batch b ON b.id = c.batch_id
     JOIN public.claim_batch_release r ON r.batch_id = c.batch_id
    WHERE c.singleton = 1;
   IF active_batch IS NULL THEN RAISE EXCEPTION 'No active claims batch'; END IF;
+  IF active_date_basis NOT IN ('reported', 'closed') THEN RAISE EXCEPTION 'Unsupported claims date basis'; END IF;
   IF active_batch IS DISTINCT FROM p_expected_batch THEN RAISE EXCEPTION 'Active claims batch changed during query; retry'; END IF;
-  IF p_start IS DISTINCT FROM earliest OR p_end IS DISTINCT FROM latest OR p_type IS DISTINCT FROM 'all' THEN
-    RAISE EXCEPTION 'Commercial reporting is fixed to the released full date range and all claim types';
-  END IF;
-  IF p_province IS NOT NULL OR p_city IS NOT NULL OR p_direct_province THEN
-    RAISE EXCEPTION 'Commercial reporting is limited to the nationwide province summary';
-  END IF;
   RETURN QUERY
   WITH grouped AS (
-    SELECT c.province_code AS code,
+    SELECT CASE WHEN p_city IS NOT NULL OR p_district IS NOT NULL THEN c.district_code
+                WHEN p_province IS NOT NULL AND NOT p_direct_province THEN c.city_code
+                ELSE c.province_code END AS code,
            COUNT(*)::bigint AS n, SUM(c.amount_minor)::numeric AS amount
       FROM public.claim_case c
      WHERE c.batch_id = active_batch
-       AND c.reported_on >= p_start AND c.reported_on <= p_end
+       AND ((active_date_basis = 'reported' AND c.reported_on BETWEEN p_start AND p_end)
+           OR (active_date_basis = 'closed' AND (c.closed_on BETWEEN p_start AND p_end
+           OR (c.closed_on IS NULL AND c.closed_window_start >= p_start AND c.closed_window_end_exclusive <= p_end + 1)
+           OR (c.closed_on IS NULL AND c.closed_window_start IS NULL AND p_start = earliest AND p_end = latest))))
+       AND (p_type = 'all' OR c.claim_type = p_type)
+       AND (p_province IS NULL OR c.province_code = p_province)
+       AND (p_city IS NULL OR c.city_code = p_city)
+       AND (p_district IS NULL OR c.district_code = p_district)
+       AND (NOT p_unallocated OR CASE WHEN p_city IS NOT NULL OR p_district IS NOT NULL THEN c.district_code
+                                      WHEN p_province IS NOT NULL AND NOT p_direct_province THEN c.city_code
+                                      ELSE c.province_code END IS NULL)
        AND (c.province_code IS NULL OR c.province_code IN (
          '110000', '120000', '130000', '140000', '150000', '210000', '220000', '230000',
          '310000', '320000', '330000', '340000', '350000', '360000', '370000', '410000',
          '420000', '430000', '440000', '450000', '460000', '500000', '510000', '520000',
          '530000', '540000', '610000', '620000', '630000', '640000', '650000'
        ))
-     GROUP BY 1
+    GROUP BY 1
   ), classified AS (
     SELECT g.*,
            COUNT(*) FILTER (WHERE n > 0 AND n < 10) OVER () AS small_cells,
@@ -197,6 +218,66 @@ BEGIN
          masks.hidden OR masks.hide_scope,
          masks.hide_scope
     FROM masks CROSS JOIN protection;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION claim_public_cases(
+  p_start date,p_end date,p_type text,p_province text,p_city text,p_district text,p_direct_province boolean,
+  p_unallocated boolean,p_page integer,p_page_size integer,p_include_amount boolean,p_expected_batch text
+) RETURNS TABLE(total_count bigint,total_paid_fen numeric,items_json jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+DECLARE
+  active_batch TEXT;
+  earliest DATE;
+  latest DATE;
+  active_date_basis TEXT;
+  amount_approved BOOLEAN;
+BEGIN
+  SELECT c.batch_id,(b.audit->>'earliestDate')::date,(b.audit->>'latestDate')::date,
+         COALESCE(b.audit->>'dateBasis','reported'),
+         COALESCE(r.amount_metric_approved AND r.amount_metric_approval_reference IS NOT NULL
+           AND r.amount_metric_currency IS NOT NULL AND r.amount_metric_unit IS NOT NULL
+           AND r.amount_metric_definition IS NOT NULL,FALSE)
+    INTO active_batch,earliest,latest,active_date_basis,amount_approved
+    FROM public.claim_current_batch c JOIN public.claim_import_batch b ON b.id=c.batch_id
+    JOIN public.claim_batch_release r ON r.batch_id=c.batch_id WHERE c.singleton=1;
+  IF active_batch IS NULL THEN RAISE EXCEPTION 'No released claims dataset'; END IF;
+  IF active_batch IS DISTINCT FROM p_expected_batch THEN RAISE EXCEPTION 'Active claims batch changed during query; retry'; END IF;
+  IF p_start > p_end OR p_page < 1 OR p_page > 100000 OR p_page_size < 1 OR p_page_size > 50 THEN RAISE EXCEPTION 'Invalid claims query'; END IF;
+  RETURN QUERY
+  WITH filtered AS (
+    SELECT c.display_id,c.province_code,c.city_code,c.district_code,c.claim_type,c.amount_minor,
+      c.public_record->>'activityType' AS activity_type,
+      COALESCE((c.public_record->>'occurredOn')::date,(c.occurred_at AT TIME ZONE 'Asia/Shanghai')::date) AS occurred_on,
+      COALESCE((c.public_record->>'reportedOn')::date,c.reported_on) AS reported_on,
+      COALESCE((c.public_record->>'closedOn')::date,c.closed_on) AS closed_on
+    FROM public.claim_case c WHERE c.batch_id=active_batch
+      AND ((active_date_basis='reported' AND c.reported_on BETWEEN p_start AND p_end)
+        OR (active_date_basis='closed' AND (c.closed_on BETWEEN p_start AND p_end
+          OR (c.closed_on IS NULL AND c.closed_window_start>=p_start AND c.closed_window_end_exclusive<=p_end+1)
+          OR (c.closed_on IS NULL AND c.closed_window_start IS NULL AND p_start=earliest AND p_end=latest))))
+      AND (p_type='all' OR c.claim_type=p_type)
+      AND (p_province IS NULL OR c.province_code=p_province)
+      AND (p_city IS NULL OR c.city_code=p_city)
+      AND (p_district IS NULL OR c.district_code=p_district)
+      AND (NOT p_unallocated OR CASE WHEN p_city IS NOT NULL OR p_district IS NOT NULL THEN c.district_code
+                                      WHEN p_province IS NOT NULL AND NOT p_direct_province THEN c.city_code
+                                      ELSE c.province_code END IS NULL)
+      AND (c.province_code IS NULL OR c.province_code IN ('110000','120000','130000','140000','150000','210000','220000','230000','310000','320000','330000','340000','350000','360000','370000','410000','420000','430000','440000','450000','460000','500000','510000','520000','530000','540000','610000','620000','630000','640000','650000'))
+  )
+  SELECT COUNT(*)::bigint,CASE WHEN p_include_amount AND amount_approved THEN SUM(amount_minor)::numeric END,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object(
+      'id',display_id,'type',claim_type,'activityType',COALESCE(activity_type,''),'occurredOn',occurred_on,
+      'reportedOn',reported_on,'closedOn',closed_on,'provinceCode',province_code,'cityCode',city_code,
+      'districtCode',district_code,'regionCode',CASE WHEN p_city IS NOT NULL OR p_district IS NOT NULL THEN district_code
+        WHEN p_province IS NOT NULL AND NOT p_direct_province THEN city_code ELSE province_code END,
+      'paidFen',CASE WHEN p_include_amount AND amount_approved THEN amount_minor END)
+      ORDER BY CASE WHEN p_include_amount AND amount_approved THEN amount_minor END DESC NULLS LAST,display_id)
+      FROM (SELECT * FROM filtered ORDER BY CASE WHEN p_include_amount AND amount_approved THEN amount_minor END DESC NULLS LAST,display_id
+        OFFSET ((p_page-1)*p_page_size) LIMIT p_page_size) page_rows),'[]'::jsonb)
+  FROM filtered;
 END;
 $function$;
 
@@ -241,4 +322,8 @@ CREATE TRIGGER claim_case_released_immutable BEFORE INSERT OR UPDATE OR DELETE O
 
 REVOKE ALL ON claim_identity, claim_source_record, claim_case, claim_import_batch,
   claim_current_batch, claim_batch_release, claim_batch_activation, claim_review_decision, claim_operation_lock FROM PUBLIC;
-REVOKE ALL ON FUNCTION claim_public_summary(date, date, text, text, text, boolean, boolean, text) FROM PUBLIC;
+DO $$ BEGIN CREATE ROLE claims_api NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+REVOKE ALL ON FUNCTION claim_public_summary(date, date, text, text, text, boolean, boolean, text, text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION claim_public_cases(date, date, text, text, text, text, boolean, boolean, integer, integer, boolean, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION claim_public_summary(date, date, text, text, text, boolean, boolean, text, text, boolean) TO claims_api;
+GRANT EXECUTE ON FUNCTION claim_public_cases(date, date, text, text, text, text, boolean, boolean, integer, integer, boolean, text) TO claims_api;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paginateClaims, querySchema, summarize } from '../server/queries.js';
+import { paginateClaims, querySchema, summarize, supportsClosedDateRange } from '../server/queries.js';
 import { createApp } from '../server/app.js';
 import { registry, createDemoSnapshot, createDemoWeather, today, offsetDate } from '../server/data.js';
 import type { Snapshot } from '../shared/types.js';
@@ -38,6 +38,56 @@ test('district list respects type/date, sorts by numeric amount and paginates wi
   assert.equal(first.items[0].id, 'DEMO-B'); assert.equal(second.items[0].id, 'DEMO-A');
   assert.deepEqual(Object.keys(first.items[0]).sort(), ['districtCode', 'id', 'occurredOn', 'paidFen', 'type']);
 });
+test('closed-date batches never substitute incident time and retain undated rows only in the full batch range', () => {
+  const snapshot: Snapshot = {
+    ...fixture,
+    claims: [
+      { id: 'CLOSED-IN', districtCode: '330106', type: '意外医疗', occurredOn: '2026-01-01', closedOn: '2026-09-03', paidFen: 500 },
+      { id: 'CLOSED-OUT', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-03', closedOn: '2026-08-31', paidFen: 700 },
+      { id: 'NO-CLOSE-DATE', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-03', paidFen: 900 },
+    ],
+    dataset: {
+      mode: 'pilot', version: 'closed-test', importedAt: '2026-09-04T00:00:00Z', earliestDate: '2026-09-01', latestDate: '2026-09-30',
+      dateBasis: 'closed', amountBasis: 'claim-money', amountCurrency: 'CNY', amountUnit: '元', amountDefinition: 'ClaimMoney',
+      inputCount: 3, includedCount: 3, excludedCount: 0, excludedPaidFen: 0, sourcePaidFen: 2100, registryVersion: 'test', issueCount: 0,
+    },
+  };
+  const result = summarize(snapshot, registry, querySchema.parse({ start: '2026-09-01', end: '2026-09-30' }));
+  assert.equal(result.totalCount, 2);
+  assert.equal(result.totalPaidFen, 1400);
+  const narrowed = summarize(snapshot, registry, querySchema.parse({ start: '2026-09-03', end: '2026-09-03' }));
+  assert.equal(narrowed.totalCount, 1);
+  assert.equal(narrowed.totalPaidFen, 500);
+});
+test('closed-window batches support full and preset summaries while limiting case details to one year', () => {
+  const snapshot: Snapshot = {
+    ...fixture,
+    claims: [
+      { id: 'OLD', districtCode: '330106', type: '意外医疗', paidFen: 100, closedWindowStart: '2024-01-01', closedWindowEndExclusive: '2025-11-23' },
+      { id: 'YEAR', districtCode: '330106', type: '意外医疗', paidFen: 200, closedWindowStart: '2025-11-23', closedWindowEndExclusive: '2026-05-27' },
+      { id: '180', districtCode: '330106', type: '意外医疗', paidFen: 300, closedWindowStart: '2026-05-27', closedWindowEndExclusive: '2026-08-25' },
+      { id: '90', districtCode: '330106', type: '意外医疗', paidFen: 400, closedWindowStart: '2026-08-25', closedWindowEndExclusive: '2026-10-24' },
+      { id: '30', districtCode: '330106', type: '意外医疗', paidFen: 500, closedWindowStart: '2026-10-24', closedWindowEndExclusive: '2026-11-16' },
+      { id: '7', districtCode: '330106', type: '意外医疗', paidFen: 600, closedWindowStart: '2026-11-16', closedWindowEndExclusive: '2026-11-23' },
+    ],
+    dataset: {
+      mode: 'pilot', version: 'closed-window-test', importedAt: '2026-11-23T00:00:00Z', earliestDate: '2024-01-01', latestDate: '2026-11-22',
+      dateBasis: 'closed', amountBasis: 'claim-money', amountCurrency: 'CNY', amountUnit: '元', amountDefinition: 'ClaimMoney',
+      inputCount: 6, includedCount: 6, excludedCount: 0, excludedPaidFen: 0, sourcePaidFen: 2100, registryVersion: 'test', issueCount: 0,
+    },
+  };
+  const all = querySchema.parse({ start: '2024-01-01', end: '2026-11-22' });
+  assert.equal(supportsClosedDateRange(snapshot, all), true);
+  assert.equal(summarize(snapshot, registry, all).totalCount, 6);
+  assert.equal(summarize(snapshot, registry, querySchema.parse({ start: '2026-10-24', end: '2026-11-22' })).totalCount, 2);
+  assert.equal(summarize(snapshot, registry, querySchema.parse({ start: '2026-11-16', end: '2026-11-22' })).totalCount, 1);
+  assert.equal(supportsClosedDateRange(snapshot, querySchema.parse({ start: '2026-10-25', end: '2026-11-22' })), false);
+
+  const details = paginateClaims(snapshot, registry, all);
+  assert.equal(details.total, 5);
+  assert(!details.items.some(claim => claim.id === 'OLD'));
+  assert(!('closedWindowStart' in details.items[0]));
+});
 test('summary cards follow claim type, count denials and do not invent an exposure rate', () => {
   const snapshot: Snapshot = { ...fixture, claims: [
     ...fixture.claims,
@@ -51,10 +101,24 @@ test('summary cards follow claim type, count denials and do not invent an exposu
   assert.equal(summary.type, '身故');
   assert.equal(summary.regions.find(region => region.adcode === '330100')?.deniedCount, 1);
 });
-test('municipalities expose districts directly, no invented city layer', () => {
-  const summary = summarize(fixture, registry, querySchema.parse({ ...base, province: '110000' }));
-  assert(summary.regions.length > 0); assert(summary.regions.every(r => r.level === 'district'));
-  assert.equal(summary.totalPaidFen, 30000);
+test('municipalities retain city-only and district-located claims in a single whole-city aggregate', () => {
+  const snapshot: Snapshot = { ...fixture, claims: [...fixture.claims,
+    { id: 'BEIJING', provinceCode: '110000', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 20000 },
+    { id: 'CHONGQING', provinceCode: '500000', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 40000 },
+    { id: 'DEZHOU', provinceCode: '370000', cityCode: '371400', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 50000 },
+  ] };
+  for (const [province, count, amount] of [['110000', 2, 50000], ['500000', 1, 40000]] as const) {
+    const summary = summarize(snapshot, registry, querySchema.parse({ ...base, province }));
+    assert.equal(summary.regions.length, 1);
+    assert.equal(summary.regions[0].adcode, province);
+    assert.equal(summary.regions[0].count, count);
+    assert.equal(summary.regions[0].paidFen, amount);
+    assert.equal(summary.unallocatedCount, 0);
+    assert.equal(paginateClaims(snapshot, registry, querySchema.parse({ ...base, province, unallocated: '1' })).total, 0);
+  }
+  const shandong = summarize(snapshot, registry, querySchema.parse({ ...base, province: '370000' }));
+  assert.equal(shandong.regions.find(region => region.adcode === '371400')?.paidFen, 50000);
+  assert(shandong.regions.every(region => region.level === 'city'));
 });
 test('invalid dates, reversed ranges, unknown types and unbounded pages are rejected', () => {
   for (const patch of [{ start: '2026-02-30' }, { start: '2026-10-01' }, { type: 'X' }, { page: 0 }, { pageSize: 999 }, { district: '../secret' }]) {
@@ -118,7 +182,7 @@ test('demo refuses production launch outside an explicitly enabled preview; does
     assert.equal(cityClaims.status, 200);
     assert((await cityClaims.json()).total > 0);
     const provinceClaims = await fetch(`${baseUrl}/risk/claims?start=${offsetDate(today, -30)}&end=${today}&province=330000`);
-    assert.equal(provinceClaims.status, 400);
+    assert.equal(provinceClaims.status, 200); assert((await provinceClaims.json()).total > 0);
     const invalid = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&district=000000`);
     assert.equal(invalid.status, 400); assert.equal(invalid.headers.get('cache-control'), 'no-store');
     const mismatch = await fetch(`${baseUrl}/risk/claims?start=2026-09-01&end=2026-09-17&province=110000&district=330106`);
@@ -162,15 +226,51 @@ test('production demo API is allowed only for an explicitly enabled Vercel Previ
     assert.throws(() => createApp(), /Demo-only/);
     process.env.VERCEL = '1';
     process.env.APP_MODE = 'pilot';
-    assert.throws(() => createApp(), /Demo-only/);
+    assert.doesNotThrow(() => createApp());
+    const pilotSnapshot: Snapshot = {
+      ...createDemoSnapshot(),
+      dataset: {
+        mode: 'pilot', version: 'test', importedAt: '2026-11-04T00:00:00.000Z',
+        earliestDate: '2026-01-01', latestDate: '2026-08-31', dateBasis: 'reported',
+        amountBasis: 'estimated-plus-actual', amountCurrency: 'CNY', amountUnit: '元',
+        amountDefinition: '预估理赔金额 + 理赔金额', inputCount: 1, includedCount: 1,
+        excludedCount: 0, excludedPaidFen: 0, sourcePaidFen: 1, registryVersion: 'test', issueCount: 0,
+      },
+    };
+    assert.doesNotThrow(() => createApp({ snapshot: pilotSnapshot }));
     process.env.APP_MODE = 'demo';
     process.env.VERCEL_ENV = 'production';
     assert.throws(() => createApp(), /Demo-only/);
+    process.env.APP_MODE = 'pilot';
+    assert.throws(() => createApp({ snapshot: pilotSnapshot }), /Demo-only/);
   } finally {
     restoreEnv('NODE_ENV', original.nodeEnv);
     restoreEnv('APP_MODE', original.appMode);
     restoreEnv('VERCEL', original.vercel);
     restoreEnv('VERCEL_ENV', original.vercelEnv);
     restoreEnv('SHOWCASE_DEMO_ENABLED', original.showcaseDemoEnabled);
+  }
+});
+
+test('pilot API stays available without a released baseline and never serves demo claims', async () => {
+  const original = { nodeEnv: process.env.NODE_ENV, appMode: process.env.APP_MODE };
+  process.env.NODE_ENV = 'test';
+  process.env.APP_MODE = 'pilot';
+  const server = createApp().listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.on('listening', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}/api`;
+    const health = await fetch(`${baseUrl}/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).data, 'awaiting-reviewed-baseline');
+    for (const path of ['/v1/meta', '/v1/risk/summary', '/v1/risk/claims']) {
+      const response = await fetch(`${baseUrl}${path}`);
+      assert.equal(response.status, 503);
+      assert.match((await response.json()).error, /尚无已审核并激活的理赔基线/);
+    }
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    restoreEnv('NODE_ENV', original.nodeEnv);
+    restoreEnv('APP_MODE', original.appMode);
   }
 });

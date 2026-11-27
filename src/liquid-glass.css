@@ -15,6 +15,10 @@
   -webkit-backdrop-filter: blur(24px) saturate(155%);
   backdrop-filter: blur(24px) saturate(155%);
 }
+.mapbox-glass-scene:not([data-glass-ready="true"]) .mapbox-data-drawer {
+  -webkit-backdrop-filter: blur(8px) saturate(155%);
+  backdrop-filter: blur(8px) saturate(155%);
+}
 .mapbox-glass-scene .mapbox-topbar { border-radius: 18px; }
 .mapbox-glass-scene :is(.mapbox-data-drawer, .mapbox-controls-popover) { border-radius: 20px; }
 .mapbox-glass-scene .mapbox-brand-name,
@@ -54,7 +58,49 @@
 .mapbox-glass-scene :is(.mapbox-drawer-header > div > span, .mapbox-popover-heading > div > span) { color: #53686d; }
 .mapbox-glass-scene .mapbox-weather-drawer .mapbox-drawer-header h2 svg { color: #087c72; }
 .mapbox-glass-scene .mapbox-claims-drawer .mapbox-drawer-header h2 svg { color: #a56a17; }
-.mapbox-glass-scene :is(.mapbox-top-action, .map-nav-icon, .icon-button.lg-button, .mapbox-engine-switch, .filter-reset.lg-button) {
+.mapbox-glass-scene .mapbox-notice-tabs-root { border-bottom-color: #35596330; }
+.mapbox-glass-scene .mapbox-notice-filter-trigger { border-color: #35596330; background: #ffffff8c; box-shadow: inset 0 1px 0 #ffffffc2, inset 0 1px 3px #173a450c; }
+.mapbox-glass-scene .mapbox-notice-filter-trigger:hover { border-color: #2b8c8460; background: #ffffffc4; }
+.mapbox-glass-scene .mapbox-notice-tabs .mapbox-notice-filter-trigger,
+.mapbox-glass-scene .mapbox-notice-tabs .mapbox-notice-filter-trigger:hover { border: 0; background: transparent; box-shadow: none; }
+.mapbox-glass-scene .mapbox-notice-filter-menu { border: 1px solid #35596330; background: #f8fcfc; box-shadow: var(--glass-inset), 0 10px 26px #173a4526; }
+.mapbox-glass-scene .mapbox-notice-filter-menu [role="menuitem"] { color: #30474d; }
+.mapbox-glass-scene .mapbox-notice-filter-menu [role="menuitem"][data-highlighted],
+.mapbox-glass-scene .mapbox-notice-filter-menu [role="menuitem"].is-selected { color: #086f66; background: #e6f4f1; }
+.mapbox-glass-scene .mapbox-notice-empty { color: #52676c; border-color: #9fb6b8; background: #f6faf9; }
+.mapbox-glass-scene .mapbox-notice-empty > svg { color: #087c72; }
+.mapbox-glass-scene .mapbox-notice-empty h3 { color: #263a40; }
+.mapbox-glass-scene .mapbox-notice-empty p { color: #52676c; }
+.mapbox-glass-scene .mapbox-notice-item { border-color: #dbe4e5; background: #ffffffed; box-shadow: 0 2px 8px #1939430a; }
+.mapbox-glass-scene .mapbox-notice-level--avoid { color: #a52f3c; border-color: #e2b7bc; background: #fff0f1; }
+.mapbox-glass-scene .mapbox-notice-level--caution { color: #805400; border-color: #e7d39e; background: #fff5dd; }
+.mapbox-glass-scene .mapbox-notice-level--reminder { color: #08685f; border-color: #afd3c8; background: #e8f5ef; }
+.mapbox-glass-scene .mapbox-notice-meta > span:not(.mapbox-notice-level) { color: #3f565d; }
+.mapbox-glass-scene .mapbox-notice-level--destination_risk { color: #962c36; border-color: #dfabb0; background: #fff0f1; }
+.mapbox-glass-scene .mapbox-notice-level--weather { color: #8b4b0a; border-color: #e5bc83; background: #fff3df; }
+.mapbox-glass-scene .mapbox-notice-level--natural_disaster { color: #9c3d1d; border-color: #e5b09a; background: #fff0e9; }
+.mapbox-glass-scene .mapbox-notice-level--health { color: #704080; border-color: #c9afd3; background: #f8effb; }
+.mapbox-glass-scene .mapbox-notice-level--local_rules { color: #315f89; border-color: #a8c3d9; background: #edf6fc; }
+.mapbox-glass-scene .mapbox-notice-level--personal_security { color: #962e4b; border-color: #dfacba; background: #fff0f4; }
+.mapbox-glass-scene .mapbox-notice-level--other_risk { color: #76551b; border-color: #dcc58f; background: #fff7e4; }
+.mapbox-glass-scene .mapbox-notice-title { color: #263f45; font-size: 16px; font-weight: 700; }
+.mapbox-glass-scene .mapbox-notice-title:hover,
+.mapbox-glass-scene .mapbox-notice-source a { color: #086f66; }
+.mapbox-glass-scene .mapbox-notice-item time,
+.mapbox-glass-scene .mapbox-notice-location,
+.mapbox-glass-scene .mapbox-notice-item p,
+.mapbox-glass-scene .mapbox-notice-validity,
+.mapbox-glass-scene .mapbox-notice-source,
+.mapbox-glass-scene .mapbox-notice-pagination { color: #61777b; }
+.mapbox-glass-scene .mapbox-notice-card-footer { color: #61777b; border-top-color: #dfe8e8; }
+.mapbox-glass-scene .mapbox-notice-card-footer a { color: #086f66; }
+.mapbox-glass-scene .mapbox-notice-status--do_not_travel { color: #a52f3c; border-color: #e2b7bc; background: #fff0f1; }
+.mapbox-glass-scene .mapbox-notice-status--safety_reminder { color: #805400; border-color: #e7d39e; background: #fff5dd; }
+.mapbox-glass-scene .mapbox-notice-status--other { color: #08685f; border-color: #afd3c8; background: #e8f5ef; }
+.mapbox-glass-scene .mapbox-notice-pagination button { color: #30474d; border-color: #b9cbcc; background: #ffffff; }
+.mapbox-glass-scene .mapbox-notice-pagination button:hover:not(:disabled) { color: #086f66; background: #edf7f5; }
+.mapbox-glass-scene .mapbox-notice-source { border-top-color: #35596330; }
+.mapbox-glass-scene :is(.mapbox-top-action, .map-nav-icon, .icon-button.lg-button, .filter-reset.lg-button) {
   border: 1px solid #35596328;
   background-color: #ffffff82;
   box-shadow: inset 0 1px 0 #ffffffc2, 0 3px 9px #173a4510;
@@ -75,7 +121,6 @@
   background-color: #e8b75b2b;
 }
 .mapbox-glass-scene :is(.icon-button.lg-button, .map-nav-icon) { padding: 0; }
-.mapbox-glass-scene .mapbox-engine-switch { padding: 8px 10px; }
 .mapbox-glass-scene .filter-reset.lg-button { padding: 5px 10px; }
 .mapbox-glass-scene .mapbox-topbar {
   border: 0;
@@ -127,6 +172,12 @@
 .mapbox-glass-scene .map-nav-search-results button { color: #30474d; border-radius: 9px; }
 .mapbox-glass-scene .map-nav-search-results button:hover { background-color: #315b6512; }
 .mapbox-glass-scene .map-nav-search-results small { color: #657a7f; }
+.mapbox-glass-scene .map-search-result-group > span { color: #71858a; }
+.mapbox-glass-scene .map-search-result-group + .map-search-result-group { border-top-color: #35596322; }
+.mapbox-glass-scene .forecast-location-combobox input { color: #263a40; border-color: #35596330; background: #ffffff8c; }
+.mapbox-glass-scene .forecast-location-results { border-color: #35596330; background: #f8fcfc; }
+.mapbox-glass-scene .forecast-location-results button { color: #30474d; }
+.mapbox-glass-scene .forecast-location-results button:hover { background: #315b6512; }
 .mapbox-glass-scene .mapbox-drawer-body .summary-card {
   border: 1px solid #35596328;
   border-radius: 11px;
@@ -138,8 +189,8 @@
 .mapbox-glass-scene .mapbox-drawer-body .summary-card strong small { color: #607378; }
 .mapbox-glass-scene .mapbox-drawer-body .summary-card-claims > svg { color: #286c9d; background: #e1eff8; }
 .mapbox-glass-scene .mapbox-drawer-body .summary-card-paid > svg { color: #9c5c10; background: #fbefda; }
-.mapbox-glass-scene .mapbox-drawer-body .summary-card-denied > svg { color: #a83d4b; background: #f9e7e9; }
-.mapbox-glass-scene .mapbox-drawer-body .summary-card-rate > svg { color: #65549a; background: #eee9f8; }
+.mapbox-glass-scene .mapbox-drawer-body .summary-card-denied > :is(svg, img) { color: #a83d4b; background: #f9e7e9; }
+.mapbox-glass-scene .mapbox-drawer-body .summary-card-rate > :is(svg, img) { color: #65549a; background: #eee9f8; }
 /* Repeated rows share their drawer's optical layer to bound GPU usage. */
 .mapbox-glass-scene .mapbox-drawer-body :is(.ranking-item, .warning-card) {
   margin: 0 0 7px;
@@ -154,7 +205,8 @@
   border-color: #478b9860;
   background-color: #ffffffcf;
 }
-.mapbox-glass-scene .mapbox-drawer-body .ranking-item.is-active {
+.mapbox-glass-scene .mapbox-drawer-body .ranking-item.is-active,
+.mapbox-glass-scene .mapbox-drawer-body .ranking-item:not(:disabled):is(:hover, :focus-visible) {
   border-color: #438eb45c;
   background-color: #e8f4fa;
   box-shadow: inset 3px 0 #2e7fa7, inset 0 1px 0 #ffffffc2;
@@ -200,6 +252,17 @@
 .mapbox-glass-scene .mapbox-forecast-block .forecast-day strong { color: #30474d; }
 .mapbox-glass-scene .mapbox-forecast-block .forecast-day strong span { color: #89999d; }
 .mapbox-glass-scene .mapbox-forecast-block .forecast-day.today > div:first-child { color: #087f76; }
+.mapbox-glass-scene .mapbox-drawer-body .forecast-risk-section-heading :is(h3, h4) { color: #24555c; }
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-card {
+  border-color: #35596328;
+  background: linear-gradient(120deg, #ffffffa8, #f2f9f887);
+  box-shadow: inset 0 1px 0 #ffffffc2;
+}
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-heading strong { color: #2c4146; }
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-card p { color: #52666b; }
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-card small { color: #63777c; }
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-card details summary { color: #287b88; }
+.mapbox-glass-scene .mapbox-drawer-body .official-alert-card details p { color: #52666b; }
 .mapbox-glass-scene .mapbox-metric-control { color: #52676c; }
 .mapbox-glass-scene .mapbox-metric-control .segmented { border-color: #35596325; border-radius: 12px; background: #ffffff6b; }
 .mapbox-glass-scene .mapbox-metric-control .segmented button { color: #536a70; }
@@ -209,8 +272,6 @@
 .mapbox-glass-scene .mapbox-filter-controls .range-label,
 .mapbox-glass-scene .mapbox-filter-controls .date-inputs { color: #65797e; }
 .mapbox-glass-scene .mapbox-filter-controls .text-button { color: #087f76; }
-.mapbox-glass-scene .mapbox-engine-switch { color: #3d5c63; border-top-color: #35596324; }
-.mapbox-glass-scene .mapbox-engine-switch:hover { color: #1d6e69; }
 .mapbox-glass-scene .mapbox-popover-heading .icon-button,
 .mapbox-glass-scene .mapbox-drawer-header .icon-button { color: #526970; }
 .mapbox-glass-scene .mapbox-popover-heading .icon-button:hover,
@@ -250,6 +311,9 @@
   background-image: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+.mapbox-glass-scene[data-glass-ready="true"] .mapbox-drawer-body .official-alert-card {
+  background: linear-gradient(120deg, #ffffffa8, #f2f9f887);
 }
 .mapbox-glass-scene .mapbox-weather-drawer,
 .mapbox-glass-scene[data-glass-ready="true"] .mapbox-weather-drawer.mapbox-data-drawer {

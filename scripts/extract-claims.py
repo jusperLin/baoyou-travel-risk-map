@@ -25,7 +25,7 @@ def date_value(value):
 
 def minor(value):
     scaled = decimal.Decimal(str(value)) * 100
-    if not scaled.is_finite() or scaled != scaled.to_integral_value() or abs(scaled) > 9007199254740991:
+    if not scaled.is_finite() or scaled != scaled.to_integral_value() or scaled < 0 or scaled > 9007199254740991:
         raise ValueError('金额须为最多两位小数的有限数值，且在安全整数范围内')
     return int(scaled)
 
@@ -51,7 +51,7 @@ def extract(source):
         headers = [str(sheet.cell_value(0, c)).strip() for c in range(sheet.ncols)]
         source_rows = [(r + 1, dict(zip(headers, sheet.row_values(r))), bool(sheet.rowinfo_map.get(r) and sheet.rowinfo_map[r].hidden)) for r in range(1, sheet.nrows)]
         sheet_name = sheet.name
-    required = ['理赔案件编号', '产品', '计划', '预估理赔金额', '理赔金额', '案件类型', '理赔进程', '出险原因', '活动类型', '出险城市', '报案时间', '结案时间']
+    required = ['理赔案件编号', '预估理赔金额', '理赔金额', '案件类型', '出险城市', '报案时间']
     if any(h not in headers for h in required) or len(set(headers)) != len(headers):
         raise ValueError('导出表头缺失或重复')
     rows, totals, hidden = [], [], 0
@@ -59,24 +59,25 @@ def extract(source):
         if not any(str(v).strip() for v in values.values()):
             continue
         if str(values['理赔案件编号']).strip() in ['合计：', '合计:', '合计']:
-            totals.append(minor(values['理赔金额']))
+            totals.append((minor(values['预估理赔金额']), minor(values['理赔金额'])))
             continue
         try:
             rows.append({
                 'sourceRow': row_number, 'sourceId': str(values['理赔案件编号']).strip(),
-                'product': str(values['产品']).strip(), 'plan': str(values['计划']).strip(),
-                'typeRaw': str(values['案件类型']).strip(), 'statusRaw': str(values['理赔进程']),
-                'reason': str(values['出险原因']).strip(), 'activity': str(values['活动类型']).strip(),
+                'typeRaw': str(values['案件类型']).strip(),
+                **({'activityRaw': str(values['活动类型']).strip()} if '活动类型' in values else {}),
+                **({'narrativeRaw': str(values['案件经过']).strip()} if '案件经过' in values else {}),
                 'locationRaw': str(values['出险城市']).strip(),
-                'reportedAt': date_value(values['报案时间']), 'closedAt': date_value(values['结案时间']),
+                'reportedAt': date_value(values['报案时间']),
                 'amountMinor': minor(values['理赔金额']), 'estimatedMinor': minor(values['预估理赔金额']),
                 **({'adcode': str(values['行政区划代码']).strip()} if '行政区划代码' in values else {}),
             })
         except (ValueError, TypeError, decimal.InvalidOperation) as error:
             raise ValueError(f'第 {row_number} 行日期或金额无效') from error
         hidden += is_hidden
-    if totals and (len(totals) != 1 or totals[0] != sum(row['amountMinor'] for row in rows)):
-        raise ValueError('源文件合计与全部明细不一致，请先确认筛选及导出范围')
+    if totals and (len(totals) != 1 or totals[0] != (
+            sum(row['estimatedMinor'] for row in rows), sum(row['amountMinor'] for row in rows))):
+        raise ValueError('源文件预估或实际金额合计与全部明细不一致，请先确认筛选及导出范围')
     source_system = os.environ.get('CLAIMS_SOURCE_SYSTEM', 'travel-claims').strip()
     if not source_system:
         raise ValueError('CLAIMS_SOURCE_SYSTEM must identify the upstream business system')

@@ -1,0 +1,31 @@
+.pilot-preview-banner {
+  grid-column: 1 / -1;
+  padding: 9px 13px;
+  border: 1px solid #f1e7cd;
+  border-radius: 7px;
+  background: #fff8e8;
+  color: #8d691b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pilot-preview-badge {
+  flex: 0 0 auto;
+  margin-left: -8px;
+  color: #78858a;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .pilot-preview-banner {
+    font-size: 11px;
+  }
+
+  .pilot-preview-badge {
+    margin-left: -4px;
+    white-space: normal;
+  }
+}

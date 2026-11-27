@@ -1,14 +1,18 @@
 # 保游网 · 全国旅行风险地图
 
-可运行的视觉与交互原型。使用 React、TypeScript、ECharts SVG 和本地演示 API。
+可运行的视觉与交互原型。使用 React、TypeScript、Mapbox GL JS 和本地演示 API。
 
-2026-10-26：新增商业模式后端与受限中国大陆省级汇总查询、固定周期/类型、数据库内小样本抑制、分角色批次暂存/复核/发布/回滚、会话校验适配和商业专用构建。商业部署使用 `npm run build:commercial`；该构建移除天气/预警演示界面及案件明细接口引用，并检查发布资源。商业化程序和部署手册见 [docs/COMMERCIALIZATION.md](docs/COMMERCIALIZATION.md) 与 [docs/COMMERCIAL_RUNBOOK.md](docs/COMMERCIAL_RUNBOOK.md)。这些是生产部署代码和验收契约；公司 SSO、生产 PostgreSQL、数据库角色、域名证书、地图许可和客户审批尚未配置或验收。
+Cloudflare Pages 公共演示版：[baoyou-travel-risk-map.pages.dev](https://baoyou-travel-risk-map.pages.dev/)。该地址只提供虚拟理赔、虚拟天气和空白领事提醒数据，不是正式业务系统，不含本机试点批次。
 
-2026-10-16：新增真实理赔本机验证模式，已导入用户提供的首批数据，支持中文地区→行政区划代码、脱敏、本地 PostgreSQL 存储和跨层级对账。运行 `npm run build` 后用 `npm run start:claims`，或使用 `npm run dev:claims`。导入结果和本地使用说明见 [docs/CLAIMS_PILOT.md](docs/CLAIMS_PILOT.md)。以下原有虚拟数据说明适用于默认 `npm run dev` / `npm start` 演示模式；真实理赔 pilot 仍仅限本机，天气仍为虚拟数据。
+2026-11-03（历史试点）：当时本机理赔试点从表格导入，按报案日期及“预估理赔金额 + 理赔金额”计算。该 PGlite 快照和口径不属于当前 SQL Server 测试数据；相关样例见 [理赔试点记录](docs/CLAIMS_PILOT.md)。
 
-2026-09-23：默认「现有效果」地图的天气展示改为行政区底色，按未来七天区域内最高等级汇总。天气底色显示时暂停理赔热力，关闭天气后恢复原热力开关状态；右侧天气卡片、详情风险日历及底部七日预报保留。无有效情景显示灰白色，区域汇总不表示全域受影响。天气加载失败或数据标记过期时回退到理赔视图，并在图例提示。Loca 验证模式仍使用原天气图标覆层。
+2026-11-20：理赔运行和批次流程已开始适配 SQL Server；本机 Windows 集成认证只读连接通过。测试库 `TRM_Claims_Test`、contained users 和迁移尚未执行，需 DBA 明确批准实例级 contained database authentication 后继续。PGlite 保留作自动化测试夹具；历史 Supabase/PostgreSQL 草案不再是活动数据库路径。商业 API、网络边界和数据库角色仍需安全/业务验收。
 
-**默认演示模式的案件、天气和预警均为虚拟数据；pilot 才能读取本机脱敏理赔批次，commercial 需配置公司服务后才能启动。尚未接入真实公司 SSO 或业务数据服务，也未部署生产环境。** Demo 页面的体验账号不代表真实登录成功。视觉参考用户提供的蓝白立体地图截图，背景使用本地矢量插画，数据和地图仍为可交互组件。
+2026-10-16（历史实现）：新增 PGlite 本机理赔验证模式和首批历史试点数据。当前代码路径已转向 SQL Server 测试适配；原试点快照不代表 SQL Server 已有理赔数据。
+
+2026-09-23（历史 SVG 地图实现）：当时的地区天气底色与 SVG 天气覆层规则已由 Mapbox 唯一地图运行路径替代，保留该日期作为实现沿革。
+
+`npm run dev:demo` 与 `npm start` 使用虚拟案件。理赔 SQL Server 测试库尚未完成初始化；`npm run dev`/`npm run dev:claims` 要求先完成 DBA 授权、`npm run claims:setup-test-db`、导入及批次复核发布。试点服务仅监听本机，不应公开到互联网。页面不做用户登录；天气和预警仍为虚拟数据。商业模式仍有 SSO 强制校验，正式启用前需适配。视觉参考用户提供的蓝白立体地图截图，背景使用本地矢量插画，地图仍为可交互组件。
 
 ## 本地启动
 
@@ -16,10 +20,18 @@
 
 ```powershell
 npm ci
-npm run dev
+npm run claims:check-sqlserver
+npm run claims:setup-test-db
+npm run claims:import -- "<受控位置中的XLS或CSV绝对路径>"
+npm run claims:review -- "<批次版本>"
+# 完成逐项复核后，以不同数据库角色执行 claims:resolve 和 claims:release
+npm run claims:verify
+npm run dev:claims
 ```
 
-打开 http://127.0.0.1:5173 。前端 5173，API 8787，默认仅监听本机；页面数据请求通过 Vite 代理转发。
+`claims:setup-test-db` 会在 SQL Server 实例启用 contained database authentication 后创建专用测试库及独立角色；当前实例该设置关闭，命令会停止，不会自动更改。
+
+打开 http://127.0.0.1:5173 。前端 5173，API 8787，默认仅监听本机；页面数据请求通过 Vite 代理转发。需要查看虚拟数据时运行 `npm run dev:demo`。
 
 首次克隆已包含地图资源，无需依赖第三方实时下载。更新地图执行 `npm run maps:sync`；脚本只下载缺失文件，现有资源保留原哈希。行政区划版本更新应单独审核后替换并重新生成清单。
 
@@ -34,24 +46,23 @@ npm start
 
 ## 已实现
 
-- 地图方案对比入口：现有效果保持默认，新增 Loca 2.0 与 Mapbox 全球地球视图。Loca 配置、费用和验证范围见 [docs/LOCA.md](docs/LOCA.md)；Mapbox 接入与 Token 配置见 [docs/MAPBOX.md](docs/MAPBOX.md)。Mapbox 使用现有地区汇总着色，不代表已有全球理赔数据。
+- 地图使用 Mapbox GL JS 全球地球视图作为唯一运行引擎。地区统计、筛选和行政区 GeoJSON 由应用共用；不再保留 SVG 基础地图回退入口。Mapbox 接入与 Token 配置见 [docs/MAPBOX.md](docs/MAPBOX.md)。地区汇总着色不代表已有全球理赔数据。
 
 - 蓝白品牌地图工作台、用户提供的保游网 Logo、折叠筛选与搜索、区域排行、7 天天气预报。首页已去除介绍区和统计卡片，地图占据首屏主体。
-- 地图采用四层 SVG 实现 2.5D 厚度与阴影，共用镜头；放大、拖动和下钻保持同步。全国主视图与南海诸岛小窗均使用原始边界资源，源文件不变；小窗可进入海南。该效果不是可旋转的三维地形。
-- 参考图风格的宽侧栏、天气气泡、山水云层与飞机装饰；行政区底图保持固定浅色，理赔金额/件数通过独立透明热力层表示，天气颜色表示原有预警等级，气泡数字是区县点位数，`+` 是展开按钮。未新增出境业务。
-- 全国 → 省 → 市 → 区县，直辖市直接进入区县；地图和右侧列表都可下钻。
-- SVG 边界渲染、拖动、滚轮缩放、按钮缩放、复位、全屏、悬停提示、推进过渡、面包屑返回。
-- 全域省市区县搜索，按案件类型和日期筛选，金额/数量热力切换。
-- 区县详情对话抽屉，服务端金额降序、分页、类型筛选；原生 dialog 提供焦点约束和 Esc 关闭。
-- 独立 SVG 天气覆层：全国按省聚合并显示最高等级；下钻或放大逐步拆为区县模拟点，支持展开、连线偏移与淡入淡出。
-- 悬停地图仅高亮并滚动右侧排行，不展示区域信息浮框；点击排行平滑聚焦后下钻。
-- 天气图标打开七天天气抽屉，展示类型、去重持续天数、最长连续天数与建议。底部七天演示天气跟随所选省、市、区县更新，支持手动切换；区县案件抽屉仍展示所属城市预报。风险点使用区县中心模拟位置，并非真实气象站。
+- Mapbox GL JS 渲染行政区 GeoJSON 和汇总热力，支持球面视图、旋转、缩放、拖动及地区导航；不提供 SVG 地图切换。
+- 参考图风格的宽侧栏、天气风险图层、山水云层与飞机装饰；理赔金额/件数通过行政区填色表示，天气预测与官方预警分层展示。未新增境外理赔业务。
+- 地图仅在全国与省级两层浏览；省级地图以城市为统计和着色单元，不再进入区县地图。省级摘要查询全省明细，省内点击城市在镜头推进后查询该市明细。
+- 地区点击与排行联动、镜头推进、拖动、滚轮缩放、按钮缩放、复位、全屏及面包屑返回。
+- 搜索省、市并进入所属省级地图，按案件类型和日期筛选，金额/数量热力切换。
+- 省级报案明细弹窗，服务端金额降序及分页；原生 dialog 提供焦点约束和 Esc 关闭。
+- 悬停地图高亮并滚动右侧排行；全国点击省份进入省级地图，省内点击城市推进并居中后打开该市报案明细，关闭弹窗保留镜头。
+- 天气抽屉并列展示七天预测重点天气与当前官方预警；Mapbox 地图风险图层显示预测/预警数据。目的地七天预报使用地区代表坐标，不代表行政区全域或气象站实况。
 - 手机响应式布局、减少动画模式、空数据、错误重试、地图缺失提示、请求取消。
 - 本地演示 API：参数验证、金额按整数分计算、基本限流、安全响应头、不记录案件内容的访问日志。
 
 ## 地图与示例数据
 
-边界来自用户指定的 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)，下载其 GeoJSON，并通过 ECharts **SVG renderer** 生成真实矢量地图。未用示意矩形拼图或 AI 绘制行政边界，也未伪称下载了源 SVG 文件。
+边界来自用户指定的 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)，下载其 GeoJSON 并作为 Mapbox GeoJSON source 加载。未用示意矩形拼图或 AI 绘制行政边界。
 
 - 34 个省级节点、363 个市级节点、2,840 个区县节点（本次下载的来源快照，不代表现行全国行政区划总量）。
 - `public/maps/manifest.json` 记录来源 URL、字节数、SHA256、下载时间与无下级资源节点。
@@ -60,16 +71,17 @@ npm start
 - 金额、类型、日期来自固定种子的虚拟记录，金额为人民币分；同一天重启结果稳定，日期窗口随演示启动日生成。
 - “暂无演示案件”不等于实际零风险；未生成地质灾害信息或“风险评分”。
 
-第三方地图的商业使用授权、行政区划时效和适用地图审核尚未完成；仅作为本地产品评审素材。正式上线需完成核验。其他前端资源为本地依赖，图标采用 lucide（ISC）；React（MIT）、ECharts（Apache-2.0）。完整版本见 lockfile，许可证以各依赖自带 LICENSE 为准。
+第三方地图的商业使用授权、行政区划时效和适用地图审核尚未完成；仅作为本地产品评审素材。正式上线需完成核验。其他前端资源为本地依赖，图标采用 lucide（ISC）；React（MIT）及 Mapbox GL JS 许可条款需按依赖和业务授权分别核验。完整版本见 lockfile，许可证以各依赖自带 LICENSE 为准。
 
 ## 文件入口
 
 - `src/App.tsx`：页面、筛选、导航与区县抽屉。
-- `src/MapView.tsx`：地图按需加载、SVG 底图、ResizeObserver 自适应边界、稀疏标签与镜头交互。
+- `src/MapboxMapView.tsx`：Mapbox GL JS 地图引擎、行政区图层和镜头交互。
+- `src/map-handle.ts`：应用地图导航控件与地图渲染器之间的共享接口。
 - `src/travel-theme.css`：参考图视觉主题及桌面/手机适配；`public/scene/cloud-mountain-original.webp`：从零生成的云海远山背景；`scripts/render-map-background.py`：可重复生成该背景的本地脚本；`public/scene/travel-landscape.svg`：保留的原矢量插画背景。
-- `src/map-geometry.ts`、`src/SouthSeaInset.tsx`：全国主视图和南海小窗，兼容 Polygon 与 MultiPolygon；不改写原始地图文件。
-- `src/WeatherOverlay.tsx`、`src/weather-layout.ts`：独立天气覆层、层级聚合、点位避让与展开。
-- `shared/weather.ts`、`src/RiskCalendar.tsx`：天气有效期、七天日历和持续天数口径。
+- `src/map-geometry.ts`：共享行政区 GeoJSON 类型、全国视图边界筛选和大陆范围处理；不改写原始地图文件。
+- `src/mapbox-areas.ts`：Mapbox 地区汇总填色和热力分档。
+- `shared/weather.ts`、`src/WeatherIcon.tsx`：天气有效期及风险图标口径。
 - `src/api.ts`：前端唯一业务请求入口。
 - `docs/DEVELOPMENT_PLAN.md`：0-1 后续开发计划、上线阻塞项、优先级和正式发布门禁。
 - `server/data.ts`、`server/queries.ts`：演示记录生成和统计查询。
@@ -81,6 +93,6 @@ npm start
 
 `npm test` 检查跨层级对账、类型与日期过滤、分页排序、参数校验、直辖市、虚拟数据地域映射、天气时效字段和演示模式隔离；额外验证聚合不丢失/重复事件、最高等级、按区县拆点、坐标避让及持续天数去重。
 
-`npm run test:ui` 实际运行 Chrome，验证 SVG 地图点击、全国→浙江→杭州→西湖区流程、直辖市、筛选、天气切换、快速导航、空数据、地图缺失、接口失败/恢复、390px 布局和弹窗焦点；额外验证地图/排行联动、天气抽屉、覆层独立开关、点位展开、窗口尺寸变化和天气失败降级。
+`npm run test:ui` 实际运行 Chrome，验证 Mapbox 地图及全国→省份→城市导航、理赔明细、筛选、天气/理赔图层切换、抽屉联动、全球目的地搜索、减少动画和移动端布局。需要 Mapbox 公钥 Token 的真实镜头测试会在未配置 Token 时跳过。
 
-这些检查验证本地原型，不包括 10 万客户容量、安全渗透、真实 SSO、真实理赔对账或天气商用服务质量。
+这些检查验证本地原型，不包括 10 万用户容量、安全渗透、真实理赔对账、生产网络访问边界或天气商用服务质量。

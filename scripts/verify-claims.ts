@@ -1,10 +1,14 @@
+import '../server/load-local-env.js';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { registry } from '../server/data.js';
-import { loadClaimsSnapshot } from '../server/claims-store.js';
+import { loadClaimsSnapshotFromDatabase } from '../server/claims-store.js';
+import { openSqlServerClaimsDb } from '../server/sqlserver-claims-db.js';
 import { querySchema, summarize, paginateClaims } from '../server/queries.js';
 
-const snapshot = await loadClaimsSnapshot();
+const database = await openSqlServerClaimsDb('pilot_api');
+const snapshot = await loadClaimsSnapshotFromDatabase(database, { requireReleased: true });
+await database.close();
 const info = snapshot.dataset!;
 const query = querySchema.parse({ start: info.earliestDate, end: info.latestDate });
 let scopesChecked = 0;
@@ -21,7 +25,7 @@ const national = summarize(snapshot, registry, query);
 assert.equal(national.totalCount! + info.excludedCount, info.inputCount);
 assert.equal(national.totalPaidFen! + info.excludedPaidFen, info.sourcePaidFen);
 for (const claim of snapshot.claims) {
-  assert(Object.keys(claim).every(key => ['id', 'type', 'reportedOn', 'paidFen', 'provinceCode', 'cityCode', 'districtCode'].includes(key)));
+  assert(Object.keys(claim).every(key => ['id', 'type', 'activityType', 'caseNarrative', 'reportedOn', 'paidFen', 'provinceCode', 'cityCode', 'districtCode'].includes(key)));
   assert.match(claim.id, /^CASE-[0-9a-f-]{36}$/);
   assert(!claim.occurredOn);
 }

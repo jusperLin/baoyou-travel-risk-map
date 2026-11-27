@@ -1,3 +1,4 @@
+import '../server/load-local-env.js';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,7 +17,7 @@ try {
   const audit = await importClaims(db, JSON.parse(extracted.stdout), registry);
   mkdirSync('data/private', { recursive: true });
   writeFileSync('data/private/import-audit.json', JSON.stringify(audit, null, 2));
-  const { issues, byStatus, ...summary } = audit;
+  const { issues, ...summary } = audit;
   console.log(JSON.stringify(summary, null, 2));
-  console.log('逐行异常和状态原文保存在 data/private/import-audit.json；启动本地验证请运行 npm run dev:claims。');
+  console.log('逐行异常保存在 data/private/import-audit.json；启动本地验证请运行 npm run dev:claims。');
 } finally { await db.close(); }

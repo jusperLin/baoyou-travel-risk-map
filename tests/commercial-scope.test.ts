@@ -12,8 +12,8 @@ test('commercial metadata and summary stay within mainland China even if a stage
     const input: ImportInput = {
       fileSha256: '9'.repeat(64), sourceName: 'scope-fixture.xlsx', sheet: 'Claims', hiddenCount: 0, summaryRowCount: 0,
       rows: Array.from({ length: 12 }, (_, index) => ({
-        sourceRow: index + 2, sourceId: `SCOPE-${index + 1}`, product: '测试产品', plan: '计划A', typeRaw: '门诊意外医疗',
-        statusRaw: '已结案', reason: '', activity: '', locationRaw: '浙江省', reportedAt: '2026-01-02T12:00:00', closedAt: null,
+        sourceRow: index + 2, sourceId: `SCOPE-${index + 1}`, typeRaw: '门诊意外医疗',
+        locationRaw: '浙江省', reportedAt: '2026-01-02T12:00:00',
         amountMinor: 100, estimatedMinor: 0,
       })),
     };
@@ -35,5 +35,8 @@ test('commercial metadata and summary stay within mainland China even if a stage
     const summary = await repository.summarize(querySchema.parse({ start: batch.earliestDate, end: batch.latestDate }));
     assert.equal(summary.totalCount, 12);
     assert(!summary.regions.some(region => ['710000', '810000', '820000'].includes(region.adcode)));
+    const filtered = await repository.summarize(querySchema.parse({ start: '2026-01-02', end: '2026-01-02', type: '门诊意外医疗', province: '330000' }));
+    assert.equal(filtered.totalCount, 12);
+    assert.equal(filtered.regions[0]?.level, 'city');
   } finally { await db.close(); }
 });

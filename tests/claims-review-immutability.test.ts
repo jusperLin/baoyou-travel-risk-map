@@ -9,14 +9,13 @@ test('staged source values and review issue indexes cannot be rewritten', async 
     const audit = await importClaims(db, {
       fileSha256: '9'.repeat(64), sourceName: 'review-fixture.csv', sourceSystem: 'claims-fixture',
       sheet: 'Sheet0', hiddenCount: 0, summaryRowCount: 0,
-      rows: [{ sourceRow: 2, sourceId: 'PRIVATE-1', product: '旅行', plan: '', typeRaw: '', statusRaw: '报案',
-        reason: '', activity: '', locationRaw: '', reportedAt: '2026-01-02T12:00:00', closedAt: null,
+      rows: [{ sourceRow: 2, sourceId: 'PRIVATE-1', typeRaw: '', locationRaw: '', reportedAt: '2026-01-02T12:00:00',
         amountMinor: 100, estimatedMinor: 0 }],
     }, registry, { activate: false });
     const before = await db.query<{ source_data: unknown; issues: string[] }>(
       'SELECT source_data, issues FROM claim_source_record WHERE batch_id = $1 AND source_row = 2', [audit.version],
     );
-    assert.equal(before.rows[0].issues.length, 3);
+    assert.equal(before.rows[0].issues.length, 2);
     await assert.rejects(db.query(
       "UPDATE claim_source_record SET issues = issues - 0 WHERE batch_id = $1 AND source_row = 2", [audit.version],
     ), /immutable/);

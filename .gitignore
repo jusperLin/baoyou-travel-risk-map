@@ -4,6 +4,7 @@ dist/
 .env.local
 .env.*.local
 data/private/
+data/preview-pilot.snapshot.json
 backups/
 *.dump
 *.backup
@@ -12,3 +13,10 @@ backups/
 !.env.example
 artifacts/
 *.log
+
+.vercel
+.env*
+.wrangler/
+.wrangler-config/
+supabase/.temp/
+supabase/.branches/

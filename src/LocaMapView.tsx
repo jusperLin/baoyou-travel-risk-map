@@ -8,7 +8,7 @@ import { ClaimsHeatOverlay } from './ClaimsHeatOverlay';
 import { buildClaimsHeatPoints, heatAreaColor, heatBreaks, type HeatPoint } from './claims-heat';
 import { nationalMainland, type MapGeometry } from './map-geometry';
 import { SouthSeaInset } from './SouthSeaInset';
-import { type MapHandle } from './MapView';
+import type { MapHandle } from './map-handle';
 
 type Props = {
   code: string; regions: RegionStat[]; metric: Metric; warnings: Warning[]; allRegions: Region[];
