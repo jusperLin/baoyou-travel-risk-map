@@ -4,7 +4,8 @@ const { createApp } = await import('./app.js');
 const { createNationalWeatherForecast } = await import('./national-weather.js');
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || '127.0.0.1';
-if (process.env.APP_MODE === 'pilot' && !['127.0.0.1', 'localhost', '::1'].includes(host)) throw new Error('真实理赔验证仅允许监听本机');
+if (process.env.APP_MODE === 'pilot' && !['127.0.0.1', 'localhost', '::1'].includes(host)
+  && process.env.PILOT_ALLOW_REMOTE !== 'true') throw new Error('真实理赔验证仅允许监听本机');
 const mode = process.env.APP_MODE || 'demo';
 let snapshot;
 let closeCommercial = async () => {};

@@ -50,11 +50,13 @@ export function createApp(options: { snapshot?: Snapshot; commercial?: Commercia
   const previewPilotEnabled = mode === 'pilot'
     && process.env.VERCEL === '1'
     && process.env.VERCEL_ENV === 'preview';
-  if (process.env.NODE_ENV === 'production' && mode !== 'commercial' && !previewDemoEnabled && !previewPilotEnabled) {
+  const remotePilotEnabled = mode === 'pilot' && process.env.PILOT_ALLOW_REMOTE === 'true';
+  const productionPilotEnabled = previewPilotEnabled || remotePilotEnabled;
+  if (process.env.NODE_ENV === 'production' && mode !== 'commercial' && !previewDemoEnabled && !productionPilotEnabled) {
     throw new Error('Production startup is disabled outside commercial mode (Demo-only build).');
   }
   if (mode === 'commercial' && !options.commercial) throw new Error('商业模式必须注入真实会话验证器和生产数据库。');
-  if (mode !== 'commercial' && process.env.NODE_ENV === 'production' && !previewDemoEnabled && !previewPilotEnabled) throw new Error('演示及本机验证模式不能在生产环境启动。');
+  if (mode !== 'commercial' && process.env.NODE_ENV === 'production' && !previewDemoEnabled && !productionPilotEnabled) throw new Error('演示及本机验证模式不能在生产环境启动。');
   const pilot = !!options.snapshot?.dataset;
   const pilotMode = mode === 'pilot';
   if (mode === 'commercial' && pilot) throw new Error('商业模式不能使用本机验证快照。');
@@ -64,7 +66,7 @@ export function createApp(options: { snapshot?: Snapshot; commercial?: Commercia
   const app = express();
   app.disable('x-powered-by');
   if (process.env.VERCEL === '1') app.set('trust proxy', 1);
-  if (pilotMode && !previewPilotEnabled) app.use((req, res, next) => {
+  if (pilotMode && !productionPilotEnabled) app.use((req, res, next) => {
     const remote = req.socket.remoteAddress;
     const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote || '');
     if (!local || !['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname)) { res.status(403).json({ error: '真实数据验证仅限本机访问' }); return; }

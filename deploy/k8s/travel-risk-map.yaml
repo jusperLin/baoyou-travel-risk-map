@@ -1,0 +1,185 @@
+# 初次上线：先创建 travel-risk-map-secret.yaml，再应用本文件。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: baoy-travel-risk-map-config
+  namespace: baoxian
+data:
+  NODE_ENV: production
+  APP_MODE: pilot
+  HOST: "0.0.0.0"
+  PORT: "8787"
+  PILOT_ALLOW_REMOTE: "true"
+  CLAIMS_DATA_ENVIRONMENT: production
+  CLAIMS_DATABASE_PROVIDER: sqlserver
+  CLAIMS_SQLSERVER_DRIVER: "ODBC Driver 18 for SQL Server"
+  CLAIMS_SQLSERVER_ENCRYPT: "true"
+  CLAIMS_SQLSERVER_TRUST_SERVER_CERTIFICATE: "true"
+  DATABASE_POOL_SIZE: "2"
+  COMMERCIAL_AUDIENCE: internal
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: baoy-travel-risk-map
+  namespace: baoxian
+  labels:
+    app: baoy-travel-risk-map
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: baoy-travel-risk-map
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: baoy-travel-risk-map
+    spec:
+      containers:
+        - name: baoy-travel-risk-map
+          image: "192.168.1.220:8083/baoxian-test/travel-risk-map:20261130-pilot-1"
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: baoy-travel-risk-map-config
+          env:
+            - name: QWEATHER_API_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: QWEATHER_API_HOST
+            - name: QWEATHER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: QWEATHER_API_KEY
+            - name: VITE_MAPBOX_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: VITE_MAPBOX_ACCESS_TOKEN
+            - name: CLAIMS_PRODUCTION_API_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_BASE_URL
+            - name: CLAIMS_PRODUCTION_API_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_CLIENT_ID
+            - name: CLAIMS_PRODUCTION_API_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_CLIENT_SECRET
+            - name: CLAIMS_SQLSERVER_SERVER
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_SQLSERVER_SERVER
+            - name: CLAIMS_PRODUCTION_SQLSERVER_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_SQLSERVER_DATABASE
+            - name: CLAIMS_PRODUCTION_API_USER
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_USER
+            - name: CLAIMS_PRODUCTION_API_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_PASSWORD
+            - name: CLAIMS_PRODUCTION_PILOT_API_USER
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_USER
+            - name: CLAIMS_PRODUCTION_PILOT_API_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: CLAIMS_PRODUCTION_API_PASSWORD
+            - name: SESSION_VERIFY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: SESSION_VERIFY_URL
+            - name: SESSION_VERIFY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: baoy-travel-risk-map-secret
+                  key: SESSION_VERIFY_TOKEN
+          ports:
+            - containerPort: 8787
+              name: http
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "2"
+              memory: "1Gi"
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      imagePullSecrets:
+        - name: harbor-regcred
+      nodeSelector:
+        node-type: app
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: baoy-travel-risk-map
+  namespace: baoxian
+  labels:
+    app: baoy-travel-risk-map
+spec:
+  type: ClusterIP
+  selector:
+    app: baoy-travel-risk-map
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

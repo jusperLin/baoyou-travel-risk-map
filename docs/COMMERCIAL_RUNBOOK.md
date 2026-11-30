@@ -102,7 +102,8 @@
 
 ## 当前代码适配状态
 
-- 本机 `APP_MODE=pilot` 已使用 2026-11 表格数据替换理赔虚拟样本；`npm run dev` 启动本机试点，`npm run dev:demo` 保留原虚拟演示。试点仅监听 localhost；天气和预警仍是虚拟数据。
+- 本机 `APP_MODE=pilot` 已使用 2026-11 表格数据替换理赔虚拟样本；`npm run dev` 启动本机试点，`npm run dev:demo` 保留原虚拟演示。pilot 默认仅监听 localhost；仅受控测试环境可通过 `PILOT_ALLOW_REMOTE=true` 显式开放远程访问。
+- 远程 pilot 不执行商业小样本抑制，也不提供页面登录鉴权，必须由 VPN、Ingress 白名单、Basic Auth 或 NetworkPolicy 限制访问，不能直接暴露到互联网。
 - 测试 API 适配代码已按结案时间查询、保存唯一 `ClaimMoney`，不会使用 `CaseTime` 推断逐案结案日；页面和统计代码的完整日期口径迁移仍须结合接口字段可用性验收。接口声明自行筛选已结案记录，项目当前不处理重开/撤销；结案后更正回补仍待联调验证。
 - 原始表继续保存在受控位置；清洗后的来源字段和案件级记录存入 Git 忽略的 `data/private/`，不会随静态构建发布。该工作簿是样例快照，不代表公司 API 已联调或生产数据范围已验收。
 - 已有：服务端中文地点解析、地区字典、类型/地点复核、批次暂存/发布/回滚，以及按正式数据链路提供的筛选、结构化案件明细和小样本保护。
@@ -129,9 +130,11 @@
 
 ### SQL Server 测试与生产隔离（TRM-CLAIMS-012）
 
-当前数据库改为 SQL Server。测试写入本机专用数据库 `TRM_Claims_Test`；未来获批的生产环境使用独立 `TRM_Claims_Production`，测试行不复制到生产。`CLAIMS_DATA_ENVIRONMENT` 必须显式选择 `test|production`，运行时校验数据库名和 Vercel 环境，拒绝 `master`、跨环境或本机数据库用于 Vercel。SQL Server 驱动为 `mssql` + `msnodesqlv8`；本机管理员连接使用 Windows 集成认证，通过 ODBC 共享内存连接，不需要 TCP 端口。
+当前数据库改为 SQL Server。测试写入本机专用数据库 `TRM_Claims_Test`；未来获批的生产环境使用独立 `TRM_Claims_Production`，测试行不复制到生产。`CLAIMS_DATA_ENVIRONMENT` 必须显式选择 `test|production`，运行时校验数据库名和 Vercel 环境，拒绝 `master`、跨环境或本机数据库用于 Vercel。SQL 用户名连接使用 `mssql` + `tedious`；本机管理员连接使用 `msnodesqlv8` 和 Windows 集成认证，通过 ODBC 共享内存连接，不需要 TCP 端口。
 
 批次采用数据库 contained users 和 `claims_api`、`claims_pilot_api`、`claims_importer`、`claims_reviewer`、`claims_releaser` 五个最小权限角色。`claims_pilot_api` 仅供本机试点页面读取活动指针、批次审核元数据和脱敏案件显示列；生产 `claims_api` 仍只能读汇总视图/执行受抑制汇总过程。批次 API 不得使用 Windows 管理员、复核账号或数据库 owner。数据库迁移位于 [`../server/sqlserver/migrations/`](../server/sqlserver/migrations/)，`npm run claims:migrate -- test|production` 只允许迁移所选专用库。`npm run claims:setup-test-db` 可创建测试数据库、执行迁移并为五个角色生成随机密码到被忽略的 `.env.claims.local`，但在任何数据库写入前会检查 SQL Server 实例设置。
+
+2026-11-30 受控验证环境已允许 `claims_api_user` 同时加入 `claims_pilot_api`，以 pilot 读取程序白名单快照；该账号仍不得具有 `db_owner`。远程 pilot 的使用边界见 [DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用)。
 
 **当前状态（2026-11-23）：** 本机 SQL Server TRM_Claims_Test 已应用 6 份迁移。2026-11-23 再次获授权按结案时间查询 2026-01-01 至 2026-11-24 00:00（北京时间，结束不含），生成批次 777899b41d1010bffc4421a052f519e820894a12b985569dc9ac18042c3b94a9：20 条源记录、19 条案件、1 条排除、1 条待复核；19/19 案件有北京时间 occurred_at。批次未发布、未激活，活动批次指针仍为空。金额源合计 121,623,060.89 元，纳入案件合计 121,579,536.44 元。上次已暂存批次保留为历史，不删除或覆盖。本机 approved-real 暂存不要求云处理审批引用，仍要求数据分类/处理与 HTTP 传输批准；详见 DEC-013 和 QA 验收记录。Supabase 配置和迁移文件仍留在工作区作为历史资产，不属于本机 SQL Server 活动路径。
 

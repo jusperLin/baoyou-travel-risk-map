@@ -48,3 +48,24 @@ test('SQL password authentication requires a role-scoped secret and keeps TLS en
   assert.equal(config.pool.max, 2);
   assert.equal(claimsDatabaseConfig('api', { ...base, CLAIMS_TEST_API_PASSWORD: 'secret', CLAIMS_SQLSERVER_SERVER: 'claims-db.example.internal' }).encrypt, true);
 });
+
+test('SQL usernames can be configured per environment and role without changing defaults', () => {
+  const environment = { ...base, CLAIMS_TEST_API_USER: 'test_api', CLAIMS_TEST_API_PASSWORD: 'test-secret',
+    CLAIMS_TEST_PILOT_API_USER: 'test_preview', CLAIMS_TEST_PILOT_API_PASSWORD: 'preview-secret',
+    CLAIMS_PRODUCTION_API_USER: 'production_api', CLAIMS_PRODUCTION_API_PASSWORD: 'production-secret' };
+  assert.equal(claimsDatabaseConfig('api', environment).user, 'test_api');
+  assert.equal(claimsDatabaseConfig('pilot_api', environment).user, 'test_preview');
+  assert.equal(claimsDatabaseConfig('api', { ...environment, CLAIMS_DATA_ENVIRONMENT: 'production' }).user, 'production_api');
+  assert.equal(claimsDatabaseConfig('importer', { ...environment, CLAIMS_TEST_IMPORTER_PASSWORD: 'secret' }).user, 'claims_importer_user');
+  assert.equal(claimsDatabaseConfig('api', { ...environment, CLAIMS_TEST_API_USER: '  ' }).user, 'claims_api_user');
+});
+
+test('custom SQL admin username is used only with explicit password authentication', () => {
+  const environment = { ...base, CLAIMS_TEST_ADMIN_USER: 'migration_account', CLAIMS_TEST_ADMIN_PASSWORD: 'admin-secret' };
+  assert.equal(claimsDatabaseConfig('admin', environment).user, undefined);
+  const admin = claimsDatabaseConfig('admin', { ...environment, CLAIMS_SQLSERVER_ADMIN_TRUSTED: 'false' });
+  assert.equal(admin.user, 'migration_account');
+  assert.equal(admin.password, 'admin-secret');
+  assert.equal(admin.trustedConnection, false);
+  assert.throws(() => claimsDatabaseConfig('api', { ...base, CLAIMS_TEST_API_USER: 'test_api' }), /CLAIMS_TEST_API_PASSWORD/);
+});

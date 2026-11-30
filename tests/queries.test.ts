@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { paginateClaims, querySchema, summarize, supportsClosedDateRange } from '../server/queries.js';
 import { createApp } from '../server/app.js';
 import { registry, createDemoSnapshot, createDemoWeather, today, offsetDate } from '../server/data.js';
@@ -10,6 +11,17 @@ function restoreEnv(key: string, value: string | undefined) {
   else process.env[key] = value;
 }
 
+function requestWithHost(port: number, path: string, host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const requestStream = request({ hostname: '127.0.0.1', port, path, headers: { Host: host } }, response => {
+      response.resume();
+      response.on('end', () => resolve(response.statusCode || 0));
+    });
+    requestStream.on('error', reject);
+    requestStream.end();
+  });
+}
+
 const fixture: Snapshot = { updatedAt: '2026-09-18T06:00:00+08:00', source: 'test', claims: [
   { id: 'DEMO-A', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-01', paidFen: 120001 },
   { id: 'DEMO-B', districtCode: '330106', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 999900 },
@@ -17,6 +29,16 @@ const fixture: Snapshot = { updatedAt: '2026-09-18T06:00:00+08:00', source: 'tes
   { id: 'DEMO-D', districtCode: '110101', type: '意外医疗', occurredOn: '2026-09-02', paidFen: 30000 },
   { id: 'DEMO-E', districtCode: '330106', type: '意外医疗', occurredOn: '2026-08-31', paidFen: 50000 },
 ] };
+const remotePilotSnapshot: Snapshot = {
+  ...fixture,
+  dataset: {
+    mode: 'pilot', version: 'remote-pilot-test', importedAt: '2026-11-30T00:00:00.000Z',
+    earliestDate: '2026-08-01', latestDate: '2026-09-18', dateBasis: 'reported',
+    amountBasis: 'estimated-plus-actual', amountCurrency: 'CNY', amountUnit: '元',
+    amountDefinition: '预估理赔金额 + 理赔金额', inputCount: 5, includedCount: 5,
+    excludedCount: 0, excludedPaidFen: 0, sourcePaidFen: 1, registryVersion: 'test', issueCount: 0,
+  },
+};
 const base = { start: '2026-09-01', end: '2026-09-17' };
 
 test('amounts reconcile across national, province, city and district levels without counting outside dates', () => {
@@ -249,6 +271,42 @@ test('production demo API is allowed only for an explicitly enabled Vercel Previ
     restoreEnv('VERCEL', original.vercel);
     restoreEnv('VERCEL_ENV', original.vercelEnv);
     restoreEnv('SHOWCASE_DEMO_ENABLED', original.showcaseDemoEnabled);
+  }
+});
+
+test('remote pilot access stays blocked unless explicitly enabled', async () => {
+  const original = { nodeEnv: process.env.NODE_ENV, appMode: process.env.APP_MODE, allowRemote: process.env.PILOT_ALLOW_REMOTE };
+  process.env.NODE_ENV = 'test';
+  process.env.APP_MODE = 'pilot';
+  delete process.env.PILOT_ALLOW_REMOTE;
+  const server = createApp({ snapshot: remotePilotSnapshot }).listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const port = (server.address() as { port: number }).port;
+    assert.equal(await requestWithHost(port, '/api/health', 'claims.example.internal'), 403);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    restoreEnv('NODE_ENV', original.nodeEnv);
+    restoreEnv('APP_MODE', original.appMode);
+    restoreEnv('PILOT_ALLOW_REMOTE', original.allowRemote);
+  }
+});
+
+test('production pilot can serve a remote host only with explicit opt-in', async () => {
+  const original = { nodeEnv: process.env.NODE_ENV, appMode: process.env.APP_MODE, allowRemote: process.env.PILOT_ALLOW_REMOTE };
+  process.env.NODE_ENV = 'production';
+  process.env.APP_MODE = 'pilot';
+  process.env.PILOT_ALLOW_REMOTE = 'true';
+  const server = createApp({ snapshot: remotePilotSnapshot }).listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const port = (server.address() as { port: number }).port;
+    assert.equal(await requestWithHost(port, '/api/health', 'claims.example.internal'), 200);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    restoreEnv('NODE_ENV', original.nodeEnv);
+    restoreEnv('APP_MODE', original.appMode);
+    restoreEnv('PILOT_ALLOW_REMOTE', original.allowRemote);
   }
 });
 

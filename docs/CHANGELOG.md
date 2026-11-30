@@ -1,5 +1,15 @@
 # 项目变更记录
 
+## 2026-11-30
+
+### pilot 容器部署与 SQL Server 连接适配
+
+- Linux 容器的 SQL Server 用户名连接改用 `mssql/tedious`，避免 `msnodesqlv8` 在 Linux/ODBC 环境连接挂起；Windows 集成认证管理连接继续使用 `msnodesqlv8`。
+- 新增 `build:pilot` 和 `APP_BUILD_MODE=pilot` 镜像构建分支；Docker 运行镜像不再安装 Linux ODBC 驱动或编译 `msnodesqlv8`，`tsx` 调整为运行依赖。
+- pilot 默认仍只允许本机访问；新增 `PILOT_ALLOW_REMOTE=true` 显式远程开关，仅用于受控测试。远程 pilot 不执行商业小样本抑制，也不提供登录鉴权，必须由网络边界限制访问。
+- 新增 Docker/Harbor 镜像构建流程和 Kubernetes ConfigMap/Deployment/Service/Secret 示例；镜像内已验证 `claims_api_user` 可读取活动批次 19 条。
+- 验证：`npm test` 130/130、`npm run build:pilot`、`npm run build:commercial` 通过；远程 Host 健康检查和元数据接口返回 200。外部域名当前被其他系统占用，Ingress/NodePort 对外访问尚未完成验收。
+
 ## 2026-11-27
 
 ### TRM-CLAIMS-020：开放正式数据链路下的生产查询与天气

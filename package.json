@@ -24,6 +24,7 @@
     "dev": "npm run dev:claims",
     "start:claims": "tsx server/pilot.ts",
     "build": "tsc --noEmit && vite build",
+    "build:pilot": "tsc --noEmit && vite build",
     "pages:dev": "npx wrangler pages dev dist",
     "pages:consular-sync": "tsx scripts/export-consular-pages-snapshot.ts",
     "pages:claims-sync": "tsx scripts/export-pages-public-claims-snapshot.ts",
@@ -50,6 +51,7 @@
     "mssql": "^12.7.16",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -61,7 +63,6 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^9.1.0",
-    "tsx": "^4.19.0",
     "typescript": "~5.8.3",
     "vite": "^6.4.0",
     "wrangler": "^4.162.0"

@@ -1,12 +1,14 @@
 # 项目功能索引
 
-更新时间：2026-11-27
+更新时间：2026-11-30
 
 本页用于快速判断各模块当前状态并找到详细说明。详细业务规则以对应专题文档为准。**当前工作区有大量未提交改动；Vercel Preview 使用虚拟理赔数据；Cloudflare Pages `main` 的测试快照已按 DEC-021 扩展到负责人授权批次的逐案结构化字段及日期/类型/地区筛选，不含原始案号和自由文本；此测试展示不等于正式业务生产发布。**下表中的“工作区待核实”表示文档记载与当前代码尚未逐项对账，不代表代码已经通过生产验收。本索引不把未提交内容作为稳定版本基线。
 
 ## 项目状态
 
 项目文档将系统描述为地图交互原型、本机理赔试点及商业化准备阶段；尚无证据证明生产数据库、正式数据同步、生产部署、授权和上线门禁已全部完成。近期开发计划及具体门禁见 [0-1 开发计划](DEVELOPMENT_PLAN.md)。由于代码和文档均存在未提交改动，当前工作区整体状态待复核。
+
+2026-11-30 工作区新增受控远程 pilot、Docker/Harbor 构建和 Kubernetes 首次上线清单。远程 pilot 必须显式设置 `PILOT_ALLOW_REMOTE=true`，默认仍仅限本机；该模式不提供小样本抑制或登录鉴权，需由 VPN、Ingress 白名单或其他网络边界保护。`yarp-test.51baoy.com` 当前返回其他“目标管理系统”，外部路由仍待调整。
 
 全球领事旅行风险等级地图已记录为首版外储备需求 TRM-CONSULAR-001；暂不开发，待边界数据、地名匹配及网站声明适用性核实后再评估，详见 [开发计划](DEVELOPMENT_PLAN.md#待评估储备需求全球领事旅行风险等级地图trm-consular-001) 和 [决策记录 DEC-006](DECISIONS.md#dec-006全球领事旅行风险等级地图不纳入首版)。
 
@@ -22,10 +24,10 @@
 |---|---|---|---|---|---|
 | 地图与区域交互 | Mapbox 单引擎及既有导航/抽屉交互保留。2026-11-25 Phase 1 A 类及已确认 B1/B2/C1 改动已实现：排行 memo 与命令式双向 hover、区域风险索引、GeoJSON source effect 拆分、控件 transform 避让、降低抽屉未就绪 blur fallback。工作区未提交/部署；性能验收因 Mapbox 样式与 API 环境状态不稳定，FCP/LCP/INP/FPS 和截图 pixel diff 未过门禁。 | build、7 项 area 单测、7 项定向 Mapbox UI 通过；完整逻辑与 UI 套件各有 1 个非本次范围失败；性能证据及边界见 [QA 2026-11-25](QA.md#2026-11-25-地图性能-phase-1-工作区未提交) | [Mapbox 地图说明](MAPBOX.md)、[README 文件入口](../README.md#文件入口) | [性能 Phase 1](CHANGELOG.md)、[QA 2026-11-25](QA.md#2026-11-25-地图性能-phase-1-工作区未提交)、[TRM-MAP-003](CHANGELOG.md) | 配置可达的 Mapbox 样式与固定 API fixture 后重做生产构建基准、静止态像素 diff、4G/CPU、INP/FPS/内存门禁；待产品确认的视角/静态占位等体验改动不在本次范围 |
 | 天气与风险展示 | Mapbox 天气抽屉及地区详情使用和风预报；全国 31 个大陆省级代表点聚合预测重点天气和官方预警，风险地图图层分层呈现预测填色与预警点位。缓存、过滤、来源和代表点覆盖边界详见权威文档。代表点不表示行政区全域。SVG 地图退出后，历史文档中关于基础 SVG 天气路径的描述不再是当前页面行为。 | Vercel Preview 既有端到端验收；本次 Mapbox 单引擎改动的 UI 状态以本次 QA 记录为准；套餐、缓存多实例和生产密钥仍待验收 | [接口约定](INTEGRATION.md)、[开发计划](DEVELOPMENT_PLAN.md)、[天气 API 市场调研报告](../outputs/weather-api-market-research-report.docx) | [TRM-MAP-003](CHANGELOG.md)、[Vercel Preview 天气接口验收](QA.md#2026-11-13-vercel-preview-全国天气接口)、[低影响预警过滤](QA.md#2026-11-11-过滤低影响官方预警) | 结合部署实例数评估进程内缓存产生的重复请求；完善限流、监控、配额与生产密钥配置 |
-| 理赔数据与本机试点 | 本机测试活动批次 60 条；Cloudflare Pages `test-snapshot` 保持已授权测试口径。生产 `live` 工作区已放开日期/类型/地区筛选、结构化案件明细及真实天气能力；案件过程不展示、不出 API。唯一产品使用限制是必须走正式数据链路。 | 专项测试与构建正在复核；代码/文档未提交、未部署；真实生产 API/数据库状态待验 | [理赔接入运行说明](COMMERCIAL_RUNBOOK.md)、[数据库/API 生产部署指南](CLAIMS_DATABASE_DEPLOYMENT.md)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[SQL Server migrations](../server/sqlserver/migrations/) | TRM-CLAIMS-020、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路) | 验收正式链路并部署后更新生产状态；不得把工作区验证写成线上发布 |
-| 商业发布与生产化 | 产品使用限制仅为必须走正式数据链路。HTTPS 服务令牌、数据库最小权限、金额批准和小样本抑制仍作为后台数据保护控制。生产数据库、同步、域名和授权尚无本次验收证据。 | 工作区修改待测试，未提交/部署 | [商业化状态](COMMERCIALIZATION.md)、[商业运行手册](COMMERCIAL_RUNBOOK.md)、[开发计划](DEVELOPMENT_PLAN.md) | [变更记录](CHANGELOG.md#trm-claims-020开放正式数据链路下的生产查询与天气)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路) | 仅验证正式生产链路及上线准备；不重新添加已删除的产品功能限制 |
+| 理赔数据与本机试点 | 本机测试活动批次 60 条；Cloudflare Pages `test-snapshot` 保持已授权测试口径。生产 `live` 工作区已放开日期/类型/地区筛选、结构化案件明细及真实天气能力；案件过程不展示、不出 API。唯一产品使用限制是必须走正式数据链路。受控 pilot 工作区可读取 19 条活动验证批次，但不应用商业小样本抑制。 | pilot 容器、SQL 权限、批次读取和接口测试通过；外部路由及生产正式链路待验收 | [理赔接入运行说明](COMMERCIAL_RUNBOOK.md)、[数据库/API 生产部署指南](CLAIMS_DATABASE_DEPLOYMENT.md)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用)、[SQL Server migrations](../server/sqlserver/migrations/) | TRM-CLAIMS-020、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用) | 验收正式链路并完成独立域名/Ingress 后更新生产状态；不得把工作区验证写成线上发布 |
+| 商业发布与生产化 | 产品使用限制仅为必须走正式数据链路。HTTPS 服务令牌、数据库最小权限、金额批准和小样本抑制仍作为后台数据保护控制。远程 pilot 只能作为受网络边界保护的验证环境。 | 工作区修改已通过测试和镜像验证；外部域名、生产数据库和授权尚未验收 | [商业化状态](COMMERCIALIZATION.md)、[商业运行手册](COMMERCIAL_RUNBOOK.md)、[开发计划](DEVELOPMENT_PLAN.md) | [pilot 容器部署](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用) | 完成独立 Ingress/NodePort、网络访问限制和生产正式链路验收 |
 | 外交部及使领馆安全提醒来源 | 中国领事服务网、亚洲 25 个/欧洲 20 个可访问官方发布站点及驻悉尼、布里斯班共 48 个来源已在本地白名单。当前工作区已实现主题过滤：诈骗、常规旅行/假期/户外/交通安全、节日/活动及一般领事提醒留存但不公开；其他安全主题在当轮来源核验成功且未过官方期限时自动公开，官网可按主题筛选。2026-11-12 历史全量同步为 6 条公开、161 条待复核；2026-11-13 本机同步受环境网络限制，48 个来源均失败，按失败保护暂停旧记录公开，未获得新抓取结果。代码和文档未提交、未生产部署。 | 主题测试、完整测试、TypeScript 及 runner 模式构建通过；来源解析已有历史专项验证；标题关键词可能误分，全文授权和生产稳定性仍待验收 | [安全提醒同步 V1](CONSULAR_SAFETY_SYNC_V1.md)、[驻外使领馆来源目录](CONSULAR_SOURCE_CATALOG.md)、[无后台直接展示方案](CONSULAR_DIRECT_DISPLAY_PLAN.md)、[开发计划](DEVELOPMENT_PLAN.md) | [按主题过滤规则](CHANGELOG.md)（2026-11-13）；[来源目录](CONSULAR_SOURCE_CATALOG.md) | 在具备网络访问的运行环境执行新规则全量同步并抽查各主题误分；跟进清津、亚丁状态；核验全文许可、生产调度和告警 |
-| 工程、构建与测试 | 项目使用 React、TypeScript、Vite，并有逻辑测试和 Playwright UI 测试。当前改动涉及代码、依赖和多组测试，文档中的历史测试结果不能代替本工作区最新验证。 | 历史记录可查；当前工作区验证状态待核实 | [README 验证范围](../README.md#验证范围)、[开发计划](DEVELOPMENT_PLAN.md)、[QA 记录](QA.md) | [开发计划基线](DEVELOPMENT_PLAN.md)（2026-11-03） | 每次任务报告实际执行的检查，不沿用旧测试结果作为本次结果 |
+| 工程、构建与测试 | 项目使用 React、TypeScript、Vite，并有逻辑测试和 Playwright UI 测试。Docker 支持 commercial/pilot 两种前端构建，Linux SQL 用户名连接使用 `mssql/tedious`。 | `npm test` 130/130、pilot/commercial 构建、容器 SQL 连接和远程 pilot 冒烟测试通过；Ingress 未验收 | [README 验证范围](../README.md#验证范围)、[开发计划](DEVELOPMENT_PLAN.md)、[变更记录](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配) | [pilot 容器部署](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配) | 每次任务报告实际执行的检查；补充新运行方式的部署验收 |
 
 ## 文档导航
 
