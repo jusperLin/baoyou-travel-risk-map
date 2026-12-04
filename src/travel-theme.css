@@ -94,7 +94,6 @@ body { background: radial-gradient(ellipse at 50% 20%, #d6e9ff, transparent 65%)
 .summary-card strong { overflow: hidden; color: #123f74; font-size: 15px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .summary-card strong small { margin-left: 3px; color: #7b96b5; font-size: 9px; font-weight: 500; }
 .summary-card-claims > svg { color: #1677e8; background: #e8f3ff; }.summary-card-paid > svg { color: #d27619; background: #fff2df; }
-.summary-card-denied > :is(svg, img) { color: #d44852; background: #ffeaeb; }.summary-card-rate > :is(svg, img) { color: #7b61c9; background: #f0ebff; }
 .ranking-heading { margin-bottom: 23px; }
 .ranking-heading h3 { font-size: 22px; color: #073367; font-weight: 700; }
 .ranking-heading p { color: #3d6b9f; font-size: 12px; margin-top: 8px; }

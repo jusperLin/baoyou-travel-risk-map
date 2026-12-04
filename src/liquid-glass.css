@@ -189,8 +189,6 @@
 .mapbox-glass-scene .mapbox-drawer-body .summary-card strong small { color: #607378; }
 .mapbox-glass-scene .mapbox-drawer-body .summary-card-claims > svg { color: #286c9d; background: #e1eff8; }
 .mapbox-glass-scene .mapbox-drawer-body .summary-card-paid > svg { color: #9c5c10; background: #fbefda; }
-.mapbox-glass-scene .mapbox-drawer-body .summary-card-denied > :is(svg, img) { color: #a83d4b; background: #f9e7e9; }
-.mapbox-glass-scene .mapbox-drawer-body .summary-card-rate > :is(svg, img) { color: #65549a; background: #eee9f8; }
 /* Repeated rows share their drawer's optical layer to bound GPU usage. */
 .mapbox-glass-scene .mapbox-drawer-body :is(.ranking-item, .warning-card) {
   margin: 0 0 7px;

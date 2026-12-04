@@ -1,5 +1,5 @@
 export type ClaimsDataEnvironment = 'test' | 'production';
-export type ClaimsDatabaseRole = 'api' | 'pilot_api' | 'admin' | 'importer' | 'reviewer' | 'releaser';
+export type ClaimsDatabaseRole = 'api' | 'pilot_api' | 'admin' | 'importer' | 'reviewer' | 'releaser' | 'consular_sync';
 export type ClaimsDatabaseEnvironment = Record<string, string | undefined>;
 
 function required(environment: ClaimsDatabaseEnvironment, key: string): string {
@@ -36,7 +36,8 @@ export function claimsDatabaseConfig(
   const server = environment.CLAIMS_SQLSERVER_SERVER?.trim() || 'localhost';
   const driver = environment.CLAIMS_SQLSERVER_DRIVER?.trim() || 'ODBC Driver 18 for SQL Server';
   if (!/^ODBC Driver \d+ for SQL Server$/.test(driver)) throw new Error('CLAIMS_SQLSERVER_DRIVER 必须是受支持的 Microsoft ODBC Driver 名称。');
-  const trustedConnection = role === 'admin' && environment.CLAIMS_SQLSERVER_ADMIN_TRUSTED !== 'false';
+  const trustedConnection = role === 'admin' && environment.CLAIMS_SQLSERVER_ADMIN_TRUSTED !== 'false'
+    || role === 'consular_sync' && environment[`CLAIMS_${scope}_CONSULAR_SYNC_TRUSTED`] === 'true';
   const passwordKey = `CLAIMS_${scope}_${role.toUpperCase()}_PASSWORD`;
   const userKey = `CLAIMS_${scope}_${role.toUpperCase()}_USER`;
   const user = trustedConnection ? undefined : environment[userKey]?.trim() || `claims_${role}_user`;

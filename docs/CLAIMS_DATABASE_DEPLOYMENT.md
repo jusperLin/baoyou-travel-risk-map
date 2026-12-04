@@ -24,7 +24,7 @@
 
 ## 数据库与账号
 
-数据库名固定：测试 `TRM_Claims_Test`，生产 `TRM_Claims_Production`。当前迁移脚本为 `001` 至 `008`，执行记录在 `dbo.claim_schema_migration`。
+数据库名固定：测试 `TRM_Claims_Test`，生产 `TRM_Claims_Production`。当前迁移脚本为 `001` 至 `010`，执行记录在 `dbo.claim_schema_migration`。迁移 010 只增加国际动态同步的私有状态、租约和运行记录表，不读取理赔表。
 
 | 对象 | 用途 |
 |---|---|
@@ -37,6 +37,8 @@
 | `claim_current_batch` | 当前活动批次 |
 | `claim_batch_activation` | 激活/回滚审计 |
 | `claim_active_dataset` / `claim_public_summary` | 受保护元数据 / 全国汇总 |
+| `consular_sync_state` / `consular_sync_run` | 国际动态私有同步状态、错误摘要和运行记录 |
+| `consular_sync_lease` | 国际动态跨进程同步租约 |
 
 | 角色 | 权限用途 |
 |---|---|
@@ -44,7 +46,8 @@
 | `claims_importer` | 写入未发布批次 |
 | `claims_reviewer` | 复核未发布批次 |
 | `claims_releaser` | 发布/回滚批次 |
-| `claims_pilot_api` | 仅供本机或受控网络内的 pilot 预览读取脱敏快照，不授予生产 commercial API |
+| `claims_pilot_api` | 仅供受控网络内的 pilot 预览读取脱敏快照，不授予生产 commercial API |
+| `claims_consular_sync` | 仅写国际动态同步表；不读取理赔数据 |
 
 生产用户和角色成员由公司 DBA 建立。不得让 API 或同步任务使用 DBA、`db_owner` 或 Windows 管理员账号。生产如使用 contained database users，须由 DBA 按变更流程启用实例级 `contained database authentication`。`claims:setup-test-db` 仅限测试。
 

@@ -69,3 +69,12 @@ test('custom SQL admin username is used only with explicit password authenticati
   assert.equal(admin.trustedConnection, false);
   assert.throws(() => claimsDatabaseConfig('api', { ...base, CLAIMS_TEST_API_USER: 'test_api' }), /CLAIMS_TEST_API_PASSWORD/);
 });
+
+test('production consular sync may use only explicitly enabled Windows integrated auth', () => {
+  const production = { ...base, CLAIMS_DATA_ENVIRONMENT: 'production', CLAIMS_PRODUCTION_CONSULAR_SYNC_TRUSTED: 'true' };
+  const config = claimsDatabaseConfig('consular_sync', production);
+  assert.equal(config.database, 'TRM_Claims_Production');
+  assert.equal(config.trustedConnection, true);
+  assert.throws(() => claimsDatabaseConfig('consular_sync', { ...production, VERCEL: '1', VERCEL_ENV: 'production' }), /Vercel 部署不得使用本机 SQL Server 或 Windows 集成认证/);
+  assert.equal(claimsDatabaseConfig('consular_sync', { ...base, CLAIMS_TEST_CONSULAR_SYNC_PASSWORD: 'secret' }).trustedConnection, false);
+});

@@ -29,7 +29,7 @@ if (migration.status !== 0) throw new Error(migration.stderr.trim() || migration
 process.stdout.write(migration.stdout);
 
 const database = await openSqlServerClaimsDb('admin', databaseName);
-const roleNames = ['api', 'pilot_api', 'importer', 'reviewer', 'releaser'] as const;
+const roleNames = ['api', 'pilot_api', 'importer', 'reviewer', 'releaser', 'consular_sync'] as const;
 const users = Object.fromEntries(roleNames.map(role => [role, process.env[`CLAIMS_TEST_${role.toUpperCase()}_USER`]?.trim() || `claims_${role}_user`])) as Record<typeof roleNames[number], string>;
 const passwords = Object.fromEntries(roleNames.map(role => [role, process.env[`CLAIMS_TEST_${role.toUpperCase()}_PASSWORD`]?.trim() || randomBytes(36).toString('base64url')]));
 try {

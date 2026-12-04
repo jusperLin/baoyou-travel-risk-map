@@ -1,7 +1,7 @@
 # 外交部安全提醒同步 V1 范围与数据方案
 
-更新时间：2026-11-03
-状态：本地服务已同步；Cloudflare Pages 使用本机公开快照部署，持续定时同步仍未接入
+更新时间：2026-12-03
+状态：本地同步保留；Windows Server + SQL Server + Cloudflare R2 自循环代码已实现，生产资源、网络、权限及授权尚未配置/验收
 
 ## 目标与范围
 
@@ -72,16 +72,36 @@
 
 ## 当前原型实现
 
-- 服务端启动时立即执行一次同步，之后每两小时检查一次；同一进程内同步任务互斥。
-- 数据保存在被 Git 忽略的 `data/private/consular-safety-notices.json`，同步失败时保留上次成功内容，并展示最近成功同步时间。
+- 本机开发服务启动时立即执行一次同步，之后每两小时检查一次；同一进程内同步任务互斥。长期生产任务使用下方 Windows Server 计划任务路径，每 4 小时执行一次。
+- 本机开发数据保存在被 Git 忽略的 `data/private/consular-safety-notices.json`；生产数据保存在 SQL Server 资讯专用表，公开快照保存在 R2。
 - 页面通过 `/api/v1/notices/consular-safety` 获取标题、发布日期和正文节选（最多 120 个字符）；每页展示 5 条，标题加粗放大，并按标题关键词显示三类提示图标。每条可打开官方详情页；国际动态列表底部标注栏目来源和最近成功同步时间。
-- `npm run dev` 使用本机验证服务，因此抓取与展示只在该本地服务启动后运行。商业/生产服务、定时任务、监控和持久化尚未接入。
-- Cloudflare Pages 通过 `npm run pages:consular-sync` 从本机服务当前快照导出仅含可公开记录和 120 字节选的 JSON；`npm run pages:deploy` 会在发布前自动执行该导出。待复核记录、完整正文和内部判断字段不进入部署包。Pages 不会读取 localhost，也尚无自动定时刷新；本机新同步完成后仍需运行部署命令发布到线上。
+- `npm run dev` 仍使用本机验证服务；`npm run pages:consular-sync` 和 `npm run pages:deploy` 保留为开发/手动回退发布入口，不是长期生产自动同步入口。
+- Cloudflare Pages 默认读取 R2 中的公开快照；R2 不可用时回退构建包内快照并标记 stale。待复核记录、完整正文和内部判断字段不进入公开快照。
 - 当前采集依赖 `cheerio@1.2.0`，运行环境需为 Node.js 20.18.1 或更新版本；本机验证环境为 Node.js 24.14.0。
+
+## 长期生产同步路径（工作区实现，未部署）
+
+```text
+公司 Windows Server（gMSA，计划任务每 4 小时）
+  -> 48 个白名单官网
+  -> SQL Server TRM_Claims_Production（私有完整抓取记录和运行状态）
+  -> 全部来源本轮成功后上传 120 字摘要快照至 Cloudflare R2
+  -> Cloudflare Pages 通过 R2 binding 读取最新快照
+```
+
+- 运行入口：`npm run consular:sync`；计划任务安装：`npm run consular:install-task -- -At HH:mm -ServiceAccount DOMAIN\svcConsularSync$ -EnvironmentFilePath C:\ProgramData\BaoYou\consular-sync.env -NodeExecutablePath C:\Program Files\nodejs\node.exe`。安装命令需在生产 Windows Server 管理员 PowerShell 执行，并将路径替换成该服务器实际值。调度初始间隔为 4 小时；任务设置忽略并行实例，数据库租约再提供跨进程互斥。
+- 生产同步只允许 `CLAIMS_DATA_ENVIRONMENT=production`、远程 SQL Server 和 Windows 集成认证。SQL 角色 `claims_consular_sync` 只可读写 `consular_sync_state`、`consular_sync_lease`、`consular_sync_run`，不继承理赔数据角色权限。迁移 010 只建资讯表和角色，不读取、更新或迁移理赔记录。
+- SQL Server 保存完整解析结果、文章指纹、最近同步状态、运行状态和错误摘要。R2 仅存可公开快照（公开记录及最多 120 字摘要），不包含筛除/待复核条目或内部同步字段。
+- 单篇失败、任一来源失败、SQL 写入失败或 R2 上传失败时，不发布新快照；Pages 继续显示最后一份成功快照。同步成功并非“来源保证安全”的证明，已保留主题规则及官方有效期判断。
+- Cloudflare Pages 绑定名为 `CONSULAR_PUBLIC_SNAPSHOT` 的 R2 bucket，固定读取 `consular/current.json`。运行时读失败会回退仓库内随前端部署的快照并标注 stale；必须先成功部署含 R2 binding 的 Pages 版本，之后 R2 更新无需重新部署前端。
+- Windows Server 的秘密文件需通过 NTFS ACL 限定给 gMSA 和运维人员，包含远端 SQL Server、`CLAIMS_PRODUCTION_CONSULAR_SYNC_TRUSTED=true`、R2 account/bucket/access key。禁止将该文件、SQL 内容快照或 R2 凭据提交到 GitHub。gMSA 必须由 DBA 在生产 SQL Server 映射为 `claims_consular_sync` role 成员。
+- 正式启用前必须：确认官网访问授权/转载范围；为来源同步主机开通受控 HTTPS 出站及 SQL TLS；建立生产 R2 bucket 和仅允许对象写入的 API token；执行并审查迁移 010；配置 Pages R2 binding；设置秘密文件 ACL、注册任务并手动运行一次；确认所有来源成功、R2 对象更新、Pages API 返回新 `lastSuccessAt` 且故障注入时旧快照不变。
+
+该路径是已实现但未部署的生产候选方案。GitHub 提交会包含 TypeScript/SQL/PowerShell 源码、测试和配置样例，不会包含 SQL Server 中的数据、gMSA 密码、R2 secret key、秘密文件或实际 bucket 内对象。仅推送 GitHub 不会创建 SQL 表、注册 Windows 计划任务、建立 R2 bucket、设置 Pages binding 或完成官网网络授权；因此不能据此声称生产已跑通。
 
 ## 项目实施前置条件
 
-当前项目仍是原型，尚无生产定时任务、生产数据存储和正式部署环境。生产化前需确定可持续运行的服务端调度位置、持久化存储、同步状态监控和对外展示边界。当前采集的是完整详情正文，但页面只显示短节选；公开展示完整转载前应确认源站的全文复用授权口径。现状及生产化阻塞项见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。
+生产候选代码已实现，但生产定时任务、数据库/R2 资源、来源网络、同步监控和正式部署仍需实际配置验收。当前采集的是完整详情正文，但页面只显示短节选；公开展示完整转载前应确认源站的全文复用授权口径。现状及生产化阻塞项见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。
 
 ## 后续待办（不纳入 V1）
 

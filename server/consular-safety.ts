@@ -18,6 +18,7 @@ export const CONSULAR_SAFETY_SYNC_INTERVAL_MS = 2 * 60 * 60 * 1000;
 export const CONSULAR_SOURCE_ARTICLE_SCAN_LIMIT = 8;
 export const CONSULAR_SAFETY_STORE_PATH = path.resolve('data/private/consular-safety-notices.json');
 export const CONSULAR_SAFETY_OVERRIDE_PATH = path.resolve('data/private/consular-display-overrides.json');
+export const CONSULAR_SAFETY_STATE_SCHEMA_VERSION = 1;
 const FILTERED_TOPIC_CATEGORIES = new Set(['filtered_fraud', 'filtered_routine_travel', 'filtered_event_or_general']);
 
 export const CONSULAR_SOURCE_CONFIGS: readonly ConsularSourceConfig[] = [
@@ -93,7 +94,7 @@ const stateSchema = z.object({
 const overrideSchema = z.object({ decisions: z.record(z.string(), z.object({
   decision: z.enum(['publish', 'suppress']), reviewAt: z.string().datetime().nullable().optional(), reason: z.string().optional(),
 })).default({}) });
-type StoredState = z.infer<typeof stateSchema>;
+export type StoredState = z.infer<typeof stateSchema>;
 export type ListingRow = {
   sourceId: string; sourceKey: string; country: string; consulateName: string; listingUrl: string;
   title: string; sourceUrl: string; listDate: string;
@@ -256,17 +257,24 @@ export function parseConsularSafetyArticle(html: string, row: ListingRow, fetche
   });
 }
 
-function emptyState(): StoredState { return { items: [], records: [], lastAttemptAt: null, lastSuccessAt: null, lastError: null }; }
+export function emptyConsularSafetyState(): StoredState { return { items: [], records: [], lastAttemptAt: null, lastSuccessAt: null, lastError: null }; }
+export function parseConsularSafetyState(value: unknown): StoredState {
+  const parsed = stateSchema.parse(value);
+  const records = parsed.records.length ? parsed.records : parsed.items;
+  return { ...parsed, records, items: records.filter(isPublicNotice) };
+}
 function isPublicNotice(item: ConsularSafetyNotice) { return item.displayDecision === 'active' || item.displayDecision === 'active_source_confirmed'; }
 
 export class ConsularSafetyFeedService {
   private state: StoredState; private timer?: ReturnType<typeof setInterval>; private pending?: Promise<void>;
   private readonly filePath: string; private readonly overridePath: string; private readonly fetcher: typeof fetch; private readonly requestDelayMs: number; private readonly sources: readonly ConsularSourceConfig[];
+  private readonly persistStateOverride?: (state: StoredState) => Promise<void>;
 
-  constructor(options: { filePath?: string; overridePath?: string; fetcher?: typeof fetch; requestDelayMs?: number; sources?: readonly ConsularSourceConfig[] } = {}) {
+  constructor(options: { filePath?: string; overridePath?: string; fetcher?: typeof fetch; requestDelayMs?: number; sources?: readonly ConsularSourceConfig[]; initialState?: StoredState; persistState?: (state: StoredState) => Promise<void> } = {}) {
     this.filePath = options.filePath || CONSULAR_SAFETY_STORE_PATH; this.fetcher = options.fetcher || fetch;
     this.overridePath = options.overridePath || CONSULAR_SAFETY_OVERRIDE_PATH;
-    this.requestDelayMs = options.requestDelayMs ?? 1000; this.sources = options.sources || CONSULAR_SOURCE_CONFIGS; this.state = this.readState();
+    this.requestDelayMs = options.requestDelayMs ?? 1000; this.sources = options.sources || CONSULAR_SOURCE_CONFIGS;
+    this.persistStateOverride = options.persistState; this.state = options.initialState || this.readState();
   }
 
   getSnapshot(): ConsularSafetyFeed {
@@ -290,12 +298,9 @@ export class ConsularSafetyFeedService {
   sync() { if (this.pending) return this.pending; this.pending = this.syncOnce().finally(() => { this.pending = undefined; }); return this.pending; }
 
   private readState(): StoredState {
-    if (!existsSync(this.filePath)) return emptyState();
-    try {
-      const parsed = stateSchema.parse(JSON.parse(readFileSync(this.filePath, 'utf8')));
-      const records = parsed.records.length ? parsed.records : parsed.items;
-      return { ...parsed, records, items: records.filter(isPublicNotice) };
-    } catch { return { ...emptyState(), lastError: '本地资讯缓存无法读取' }; }
+    if (!existsSync(this.filePath)) return emptyConsularSafetyState();
+    try { return parseConsularSafetyState(JSON.parse(readFileSync(this.filePath, 'utf8'))); }
+    catch { return { ...emptyConsularSafetyState(), lastError: '本地资讯缓存无法读取' }; }
   }
 
   private readOverrides() {
@@ -314,6 +319,7 @@ export class ConsularSafetyFeedService {
   }
 
   private async saveState(state: StoredState) {
+    if (this.persistStateOverride) { await this.persistStateOverride(state); return; }
     await mkdir(path.dirname(this.filePath), { recursive: true }); const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
     await writeFile(temporaryPath, JSON.stringify(state), 'utf8'); await rename(temporaryPath, this.filePath);
   }
@@ -337,7 +343,7 @@ export class ConsularSafetyFeedService {
           catch (error) {
             errors.push(`${source.consulateName}/${row.sourceId}: ${error instanceof Error ? error.message : '详情解析失败'}`);
             const previous = this.state.records.find(item => item.sourceId === row.sourceId);
-            if (previous) nextRecords.push({ ...previous, displayDecision: 'needs_review', displayReason: '详情同步失败，暂停公开展示' });
+            if (previous) nextRecords.push(previous);
           }
         }
         const previous = this.state.records.filter(item => item.sourceKey === source.id && !currentIds.has(item.sourceId));
@@ -348,14 +354,16 @@ export class ConsularSafetyFeedService {
         successCount += 1;
       } catch (error) {
         errors.push(`${source.consulateName}: ${error instanceof Error ? error.message : '来源同步失败'}`);
-        for (const item of this.state.records.filter(record => record.sourceKey === source.id)) nextRecords.push({ ...item, displayDecision: 'needs_review', displayReason: '来源同步失败，暂停公开展示' });
+        for (const item of this.state.records.filter(record => record.sourceKey === source.id)) nextRecords.push(item);
       }
     }
     const byId = new Map<string, ConsularSafetyNotice>();
     for (const item of nextRecords) byId.set(item.sourceId, item);
     const records: ConsularSafetyNotice[] = byId.size ? [...byId.values()] : this.state.records.map(item => ({ ...item, displayDecision: 'needs_review', displayReason: '本次同步未生成可核验内容' as const }));
     const nextState: StoredState = { records, items: records.filter(isPublicNotice), lastAttemptAt: attemptedAt, lastSuccessAt: successCount ? new Date().toISOString() : this.state.lastSuccessAt, lastError: errors.length ? errors.slice(0, 8).join('；') : null };
-    this.state = nextState; await this.saveState(nextState).catch(() => {});
+    this.state = nextState;
+    if (this.persistStateOverride) await this.saveState(nextState);
+    else await this.saveState(nextState).catch(() => {});
     if (errors.length && process.env.NODE_ENV !== 'test') console.error(`[consular-safety] ${errors.join('；')}`);
   }
 }

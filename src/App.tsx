@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowRight, Banknote, Bell, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CloudSun, FileText, FileWarning, Globe2, Languages, Layers, LocateFixed, Lock, MapPin, Maximize, Megaphone, Minus, Plus, RefreshCw, Search, ShieldCheck, ShieldX, SlidersHorizontal, Sparkles, Unlock, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, Banknote, Bell, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CloudSun, FileText, FileWarning, Globe2, Languages, Layers, LocateFixed, Lock, MapPin, Maximize, Megaphone, Minus, Plus, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Unlock, X } from 'lucide-react';
 import { GlassButton, GlassContent, GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger, GlassScene, GlassSurface } from '@glass-sdk/liquid-glass';
 import { Switch } from '@base-ui/react/switch';
 import { CLAIM_TYPES, type Claim, type CommercialClaim, type CommercialClaimPage, type ConsularSafetyFeed, type ConsularTopicCategory, type ForecastRisk, type MapDestination, type Metric, type NationalWeather, type NationalWeatherAlertsPart, type NationalWeatherForecastPart, type OfficialWeatherAlert, type Region, type RegionStat, type Registry, type Weather, type Warning } from '../shared/types';
@@ -128,8 +128,6 @@ function SummaryCards({ summary, commercial = false, pilot = false, amountMetric
     : [
       { label: '报案总量', value: summary ? number(summary.totalCount ?? 0) : '—', unit: '件', icon: FileWarning, tone: 'claims' },
       { label: '赔付金额', value: summary ? money(summary.totalPaidFen ?? 0) : '—', unit: '元', icon: Banknote, tone: 'paid' },
-      { label: '拒赔案件', value: summary ? number(summary.totalDeniedCount) : '—', unit: '件', icon: ShieldX, tone: 'denied' },
-      { label: '事故概率', value: summary?.accidentRate == null ? '待接入' : summary.accidentRate.toFixed(1), unit: summary?.accidentRate == null ? '分母' : '‰', icon: Activity, tone: 'rate' },
     ] as const;
   const Card = glass ? GlassSurface : 'div';
   return <div className="summary-cards" aria-label="当前范围数据摘要">{cards.map(card => <Card className={`summary-card summary-card-${card.tone}`} key={card.label} {...(glass ? { material: 'clear' as const, radius: 11, refraction: 8, interactive: false } : {})}>{card.tone === 'claims' ? <img src="/icons/insurance-case.svg" alt="" aria-hidden="true" /> : card.tone === 'paid' ? <img src="/icons/claim-payment.svg" alt="" aria-hidden="true" /> : <card.icon size={17} aria-hidden="true" />}<div>{card.tone === 'claims' && claimsDetails && city?.level === 'province' && onClaimDetails ? <div className="summary-card-detail-heading"><span>{card.label}</span><button className="summary-card-detail-button" aria-label={`查看${city.name}报案明细`} title={`查看${city.name}报案明细`} onClick={onClaimDetails}><FileText size={12} /></button></div> : <span>{card.label}</span>}<strong>{card.value}<small>{card.unit}</small></strong></div></Card>)}</div>;

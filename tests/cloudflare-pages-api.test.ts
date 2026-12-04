@@ -32,6 +32,38 @@ test('Cloudflare Pages exposes only the published consular snapshot and display 
   }
 });
 
+test('Cloudflare Pages reads the current consular snapshot from R2 and keeps the bundled snapshot on read failure', async () => {
+  const current = {
+    sourceUrl: 'https://cs.mfa.gov.cn/aqtx/', sourceUrls: [],
+    items: [{ sourceId: 'live:test', title: '最新提醒', publishedAt: '2026-12-03T00:00:00+08:00', content: '当前快照', sourceUrl: 'https://example.com/a', contentHash: 'a'.repeat(64), fetchedAt: '2026-12-03T00:00:00.000Z' }],
+    publishedCount: 1, reviewCount: 0, sourceCount: 48, stale: false, lastAttemptAt: null, lastSuccessAt: '2026-12-03T00:00:00.000Z', lastError: null,
+  };
+  const response = await onRequestGet({
+    request: new Request('https://demo.example/api/v1/notices/consular-safety'),
+    env: { CONSULAR_PUBLIC_SNAPSHOT: { get: async key => {
+      assert.equal(key, 'consular/current.json');
+      return { json: async () => current };
+    } } },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(((await response.json()) as { items: { sourceId: string }[] }).items[0].sourceId, 'live:test');
+
+  const stale = await onRequestGet({
+    request: new Request('https://demo.example/api/v1/notices/consular-safety'),
+    env: { CONSULAR_PUBLIC_SNAPSHOT: { get: async () => ({ json: async () => ({ ...current, lastSuccessAt: '2026-12-01T00:00:00.000Z' }) }) } },
+  });
+  assert.equal((await stale.json() as { stale: boolean }).stale, true);
+
+  const fallback = await onRequestGet({
+    request: new Request('https://demo.example/api/v1/notices/consular-safety'),
+    env: { CONSULAR_PUBLIC_SNAPSHOT: { get: async () => { throw new Error('R2 unavailable'); } } },
+  });
+  const fallbackFeed = await fallback.json() as { stale: boolean; lastError: string | null };
+  assert.equal(fallback.status, 200);
+  assert.equal(fallbackFeed.stale, true);
+  assert.match(fallbackFeed.lastError || '', /上一版快照/);
+});
+
 test('Cloudflare Pages rejects malformed filters and does not require secrets for demo APIs', async () => {
   const invalid = await get('v1/risk/summary?start=bad&end=bad');
   assert.equal(invalid.status, 400);

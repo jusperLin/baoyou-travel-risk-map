@@ -1,5 +1,15 @@
 # 项目决策记录
 
+## DEC-023：国际动态改为 Windows Server + SQL Server + R2 持久化自循环
+
+- 日期：2026-12-03
+- 状态：代码、迁移、测试和生产操作说明已加入当前工作区；生产数据库、R2、gMSA、网络和授权尚未配置/验收。
+- 关联：[国际动态同步 V1](CONSULAR_SAFETY_SYNC_V1.md)、`TRM-CONSULAR-007`
+- 决定：长期路径由受控 Windows Server 计划任务每 4 小时运行同步程序；完整抓取记录和运行状态写入 `TRM_Claims_Production` 内的资讯专用表；仅当全部来源本轮成功时，把脱敏公开快照写入 Cloudflare R2；Cloudflare Pages 通过 R2 binding 读取快照。
+- 故障边界：单源、全源、数据库或 R2 失败均不得覆盖上一版公开快照；Pages 读取 R2 失败时回退仓库内快照并标注 stale。该回退只保证可用性，不表示数据仍然新鲜。
+- Git 边界：代码、SQL 迁移、任务脚本、测试和 `.env.example` 可提交 GitHub；生产数据、gMSA/SQL/R2 凭据、秘密文件、Windows 任务注册状态和 R2 对象不进入 GitHub。
+- 替代：替代“本机同步后手动 `pages:deploy`”作为长期生产运行路径；本机文件快照仍保留为开发/回退用途。
+
 ## DEC-021：测试批次逐案公开展示
 
 - 日期：2026-11-25

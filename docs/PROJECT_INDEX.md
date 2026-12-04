@@ -18,7 +18,7 @@
 
 容错第一阶段（2026-11-24）：元数据 API 故障时可用静态行政区字典呈现只读地图壳层，业务请求保持关闭；全国预报/官方预警独立展示；天气在有效期内支持 stale-if-error，且区分“未知”与“无风险”。代码/文档尚未提交，非生产验收；监控告警、共享缓存、多实例压测及故障演练仍待完成。详见 [DEC-017](DECISIONS.md#dec-017外部-api-故障隔离与天气数据时效边界)、[QA](QA.md#2026-11-24-外部-api-故障降级-trm-reliability-001)。
 
-国际动态状态（2026-11-16）：Pages 改为读取本机公开筛选快照；`pages:deploy` 会自动导出最新本机快照再发布。当前线上 84 条记录与本机快照 ID 一致，仅含 120 字摘要。需本机同步更新后手动部署，尚无自动定时发布。详见[安全提醒同步说明](CONSULAR_SAFETY_SYNC_V1.md)。
+国际动态状态（2026-12-03）：工作区已实现长期候选自循环：Windows Server 计划任务每 4 小时同步，完整记录保存到 SQL Server，所有来源本轮成功后才发布脱敏快照到 R2，Pages 从 R2 读取并在读取失败时回退仓库快照。代码尚未部署；生产 SQL Server、R2、gMSA、网络/来源授权和任务注册均未配置验收。详见[安全提醒同步说明](CONSULAR_SAFETY_SYNC_V1.md)。
 
 | 模块 | 文档记载的当前状态 | 状态可信度 | 权威文档 | 最近可引用的验证/状态记录 | 后续关注 |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@
 | 天气与风险展示 | Mapbox 天气抽屉及地区详情使用和风预报；全国 31 个大陆省级代表点聚合预测重点天气和官方预警，风险地图图层分层呈现预测填色与预警点位。缓存、过滤、来源和代表点覆盖边界详见权威文档。代表点不表示行政区全域。SVG 地图退出后，历史文档中关于基础 SVG 天气路径的描述不再是当前页面行为。 | Vercel Preview 既有端到端验收；本次 Mapbox 单引擎改动的 UI 状态以本次 QA 记录为准；套餐、缓存多实例和生产密钥仍待验收 | [接口约定](INTEGRATION.md)、[开发计划](DEVELOPMENT_PLAN.md)、[天气 API 市场调研报告](../outputs/weather-api-market-research-report.docx) | [TRM-MAP-003](CHANGELOG.md)、[Vercel Preview 天气接口验收](QA.md#2026-11-13-vercel-preview-全国天气接口)、[低影响预警过滤](QA.md#2026-11-11-过滤低影响官方预警) | 结合部署实例数评估进程内缓存产生的重复请求；完善限流、监控、配额与生产密钥配置 |
 | 理赔数据与本机试点 | 本机测试活动批次 60 条；Cloudflare Pages `test-snapshot` 保持已授权测试口径。生产 `live` 工作区已放开日期/类型/地区筛选、结构化案件明细及真实天气能力；案件过程不展示、不出 API。唯一产品使用限制是必须走正式数据链路。受控 pilot 工作区可读取 19 条活动验证批次，但不应用商业小样本抑制。 | pilot 容器、SQL 权限、批次读取和接口测试通过；外部路由及生产正式链路待验收 | [理赔接入运行说明](COMMERCIAL_RUNBOOK.md)、[数据库/API 生产部署指南](CLAIMS_DATABASE_DEPLOYMENT.md)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用)、[SQL Server migrations](../server/sqlserver/migrations/) | TRM-CLAIMS-020、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用) | 验收正式链路并完成独立域名/Ingress 后更新生产状态；不得把工作区验证写成线上发布 |
 | 商业发布与生产化 | 产品使用限制仅为必须走正式数据链路。HTTPS 服务令牌、数据库最小权限、金额批准和小样本抑制仍作为后台数据保护控制。远程 pilot 只能作为受网络边界保护的验证环境。 | 工作区修改已通过测试和镜像验证；外部域名、生产数据库和授权尚未验收 | [商业化状态](COMMERCIALIZATION.md)、[商业运行手册](COMMERCIAL_RUNBOOK.md)、[开发计划](DEVELOPMENT_PLAN.md) | [pilot 容器部署](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配)、[DEC-022](DECISIONS.md#dec-022生产产品限制仅保留正式数据链路)、[DEC-023](DECISIONS.md#dec-023受控远程-pilot-仅通过显式开关启用) | 完成独立 Ingress/NodePort、网络访问限制和生产正式链路验收 |
-| 外交部及使领馆安全提醒来源 | 中国领事服务网、亚洲 25 个/欧洲 20 个可访问官方发布站点及驻悉尼、布里斯班共 48 个来源已在本地白名单。当前工作区已实现主题过滤：诈骗、常规旅行/假期/户外/交通安全、节日/活动及一般领事提醒留存但不公开；其他安全主题在当轮来源核验成功且未过官方期限时自动公开，官网可按主题筛选。2026-11-12 历史全量同步为 6 条公开、161 条待复核；2026-11-13 本机同步受环境网络限制，48 个来源均失败，按失败保护暂停旧记录公开，未获得新抓取结果。代码和文档未提交、未生产部署。 | 主题测试、完整测试、TypeScript 及 runner 模式构建通过；来源解析已有历史专项验证；标题关键词可能误分，全文授权和生产稳定性仍待验收 | [安全提醒同步 V1](CONSULAR_SAFETY_SYNC_V1.md)、[驻外使领馆来源目录](CONSULAR_SOURCE_CATALOG.md)、[无后台直接展示方案](CONSULAR_DIRECT_DISPLAY_PLAN.md)、[开发计划](DEVELOPMENT_PLAN.md) | [按主题过滤规则](CHANGELOG.md)（2026-11-13）；[来源目录](CONSULAR_SOURCE_CATALOG.md) | 在具备网络访问的运行环境执行新规则全量同步并抽查各主题误分；跟进清津、亚丁状态；核验全文许可、生产调度和告警 |
+| 外交部及使领馆安全提醒来源 | 48 个官方来源已列入白名单；工作区实现主题过滤、失败保留上次公开快照和 SQL Server/R2 自循环候选。 | 解析、回退及快照测试通过；真实来源可达性、生产网络、转载授权和调度仍待验收 | [安全提醒同步 V1](CONSULAR_SAFETY_SYNC_V1.md)、[驻外使领馆来源目录](CONSULAR_SOURCE_CATALOG.md)、[无后台直接展示方案](CONSULAR_DIRECT_DISPLAY_PLAN.md)、[开发计划](DEVELOPMENT_PLAN.md) | TRM-CONSULAR-007、`npm test`、TypeScript/build | 配置生产 DB/R2/gMSA，注册任务，执行全量来源与故障演练并核验转载授权 |
 | 工程、构建与测试 | 项目使用 React、TypeScript、Vite，并有逻辑测试和 Playwright UI 测试。Docker 支持 commercial/pilot 两种前端构建，Linux SQL 用户名连接使用 `mssql/tedious`。 | `npm test` 130/130、pilot/commercial 构建、容器 SQL 连接和远程 pilot 冒烟测试通过；Ingress 未验收 | [README 验证范围](../README.md#验证范围)、[开发计划](DEVELOPMENT_PLAN.md)、[变更记录](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配) | [pilot 容器部署](CHANGELOG.md#pilot-容器部署与-sql-server-连接适配) | 每次任务报告实际执行的检查；补充新运行方式的部署验收 |
 
 ## 文档导航
@@ -49,6 +49,9 @@
 ## 当前工作区记录（2026-11-24）
 
 ## 当前工作区补充（2026-11-25）
+
+- TRM-CONSULAR-007（2026-12-03）：实现 Windows Server 每 4 小时任务、SQL Server 010 资讯专用状态/租约/运行表与最小权限角色、R2 最新公开快照及 Pages binding 回退。合并 GitHub 远端部署提交后，`npm test` 133/133、TypeScript 和 build 通过；生产资源未配置或部署。
+- 2026-12-02：Mapbox 理赔摘要移除“拒赔案件”和“事故概率”卡片，保留报案量和金额；仅 UI 改动。
 
 - TRM-CLAIMS-019：自动同步改为测试/生产显式隔离、完整历史自动发布；安全白名单问题按汇总口径处理；未知问题和硬失败不激活新版本，自动后续重试且不锁存停机。新增 gMSA 计划任务秘密文件 runner，并使生产 client 仅接受 HTTPS。Pages live mode 通过 Server Secret 代理只读省级汇总，缺少配置时 fail-closed，拒绝明细与地区/类型切片。全量 120 项测试、类型检查和 build 通过；未运行生产同步、未配置/提交 Secrets、未部署 Pages。
 

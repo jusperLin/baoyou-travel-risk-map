@@ -7,12 +7,14 @@ import { createQWeatherAlert, createQWeatherForecast } from '../../server/qweath
 import consularSnapshot from '../data/consular-safety-snapshot.json';
 import claimsSnapshot from '../data/claims-public-snapshot.json';
 
-type PagesEnv = Record<string, string | undefined> & {
+export type PagesEnv = {
+  [key: string]: unknown;
   QWEATHER_API_HOST?: string;
   QWEATHER_API_KEY?: string;
   CLAIMS_PUBLIC_API_MODE?: 'demo' | 'live' | 'test-snapshot';
   CLAIMS_PUBLIC_API_URL?: string;
   CLAIMS_PUBLIC_API_TOKEN?: string;
+  CONSULAR_PUBLIC_SNAPSHOT?: { get(key: string): Promise<{ json(): Promise<unknown> } | null> };
 };
 type PagesContext = { request: Request; env: PagesEnv };
 const testSnapshotQueryKeys = new Set(['start', 'end', 'type', 'province', 'city', 'district', 'unallocated', 'metric', 'page', 'pageSize']);
@@ -54,6 +56,22 @@ const emptyNationalWeather = (asOfDate: string): NationalWeather => ({
   source: '虚拟天气数据 · 不用于出行决策', issuedAt: `${asOfDate}T06:00:00+08:00`, fetchedAt: `${asOfDate}T06:00:00+08:00`,
   days: [], risks: [], alerts: [], monitoredRegions: 0, failedRegions: [], alertFailedRegions: [], stale: false,
 });
+
+async function getConsularSafetyFeed(env: PagesEnv): Promise<ConsularSafetyFeed> {
+  const bucket = env.CONSULAR_PUBLIC_SNAPSHOT;
+  if (!bucket) return pagesSafetyFeed;
+  try {
+    const object = await bucket.get('consular/current.json');
+    if (!object) throw new Error('snapshot missing');
+    const remote = await object.json() as ConsularSafetyFeed;
+    if (!Array.isArray(remote.items) || typeof remote.sourceUrl !== 'string') throw new Error('snapshot schema invalid');
+    const lastSuccess = remote.lastSuccessAt ? Date.parse(remote.lastSuccessAt) : Number.NaN;
+    const stale = remote.stale || !Number.isFinite(lastSuccess) || Date.now() - lastSuccess > 6 * 60 * 60 * 1000;
+    return stale ? { ...remote, stale: true, lastError: remote.lastError || '公开资讯快照超过 6 小时未成功刷新。' } : remote;
+  } catch {
+    return { ...pagesSafetyFeed, stale: true, lastError: '公开资讯快照暂时不可用，当前显示上一版快照。' };
+  }
+}
 
 function clientDate(url: URL) {
   const value = url.searchParams.get('clientDate');
@@ -282,7 +300,7 @@ export async function onRequestGet({ request, env }: PagesContext) {
     ...registry, claimTypes: CLAIM_TYPES, today: asOfDate, latestDate: offsetDate(asOfDate, -1), mode: 'demo',
     features: { claimsDetails: true, weather: true, amountMetric: true },
   });
-  if (path === 'v1/notices/consular-safety') return json(pagesSafetyFeed);
+  if (path === 'v1/notices/consular-safety') return json(await getConsularSafetyFeed(env));
   if (path === 'v1/weather/national/forecast') {
     try {
       const services = getWeatherServices(env);
@@ -317,7 +335,7 @@ export async function onRequestGet({ request, env }: PagesContext) {
   if (path === 'v1/geocode') {
     const query = url.searchParams.get('q')?.trim() || '';
     if (query.length < 2 || query.length > 80) return json({ error: '目的地关键词长度无效。' }, 400);
-    const token = env.MAPBOX_ACCESS_TOKEN;
+    const token = typeof env.MAPBOX_ACCESS_TOKEN === 'string' ? env.MAPBOX_ACCESS_TOKEN : '';
     if (!token) return json({ error: '全球目的地搜索暂未配置。' }, 503);
     const geocodeUrl = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json`);
     geocodeUrl.searchParams.set('access_token', token);

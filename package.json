@@ -28,6 +28,8 @@
     "pages:dev": "npx wrangler pages dev dist",
     "pages:consular-sync": "tsx scripts/export-consular-pages-snapshot.ts",
     "pages:claims-sync": "tsx scripts/export-pages-public-claims-snapshot.ts",
+    "consular:sync": "tsx scripts/run-consular-sync.ts",
+    "consular:install-task": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-consular-sync-task.ps1",
     "pages:deploy": "npm run build && npm run pages:consular-sync && npm run pages:claims-sync && npx wrangler pages deploy dist --branch main",
     "build:commercial": "tsc --noEmit && vite build --mode commercial && tsx scripts/verify-commercial-build.ts",
     "start": "tsx server/index.ts",
@@ -38,6 +40,7 @@
   },
   "dependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.5.10",
     "@glass-sdk/liquid-glass": "~0.0.2",

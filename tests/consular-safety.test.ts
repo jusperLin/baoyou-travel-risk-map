@@ -224,9 +224,10 @@ test('consular safety sync updates revisions, avoids duplicate rows, and preserv
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filePath = path.join(directory, 'feed.json');
   const overridePath = path.join(directory, 'overrides.json');
+  const reviewAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   await writeFile(overridePath, JSON.stringify({ decisions: {
-    t20261103_12345678: { decision: 'publish', reviewAt: '2026-12-01T00:00:00.000Z' },
-    t20261028_12345677: { decision: 'publish', reviewAt: '2026-12-01T00:00:00.000Z' },
+    t20261103_12345678: { decision: 'publish', reviewAt },
+    t20261028_12345677: { decision: 'publish', reviewAt },
   } }));
   let revised = false;
   let unavailable = false;
@@ -258,7 +259,7 @@ test('consular safety sync updates revisions, avoids duplicate rows, and preserv
   unavailable = true;
   await service.sync();
   const failed = service.getSnapshot();
-  assert.equal(failed.items.length, 0);
+  assert.equal(failed.items.length, 2);
   assert.equal(failed.lastSuccessAt, updated.lastSuccessAt);
   assert.ok(failed.lastAttemptAt);
   assert.match(failed.lastError || '', /HTTP 503/);
@@ -269,5 +270,5 @@ test('consular safety sync updates revisions, avoids duplicate rows, and preserv
   const saved = JSON.parse(await readFile(filePath, 'utf8'));
   assert.equal(saved.records.length, 2);
   assert.equal(saved.records[0].content, '修订后的正文');
-  assert.ok(saved.records.every((item: { displayDecision: string }) => item.displayDecision === 'needs_review'));
+  assert.equal(saved.records.every((item: { displayDecision: string }) => item.displayDecision === 'active_source_confirmed'), true);
 });

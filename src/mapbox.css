@@ -107,8 +107,6 @@ img.weather-icon.weather-typhoon { filter: brightness(0) saturate(100%) invert(4
 .mapbox-data-drawer .summary-card strong small { color: #a1aab8; }
 .mapbox-data-drawer .summary-card-claims > svg { color: #77b5ff; background: #172b42; }
 .mapbox-data-drawer .summary-card-paid > svg { color: #f0b46b; background: #352719; }
-.mapbox-data-drawer .summary-card-denied > :is(svg, img) { color: #ef8c91; background: #382025; }
-.mapbox-data-drawer .summary-card-rate > :is(svg, img) { color: #c2a9ff; background: #2e263d; }
 .mapbox-data-drawer .list-search { margin-bottom: 8px; color: #9aa4b2; border-color: #2a3039; background: #11151b; }
 .mapbox-data-drawer .list-search input { color: #e0e5ec; }
 .mapbox-data-drawer .list-search input::placeholder { color: #788391; }

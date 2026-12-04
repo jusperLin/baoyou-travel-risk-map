@@ -1,5 +1,9 @@
 # Mapbox GL JS 地图
 
+## 2026-12-02 摘要卡片调整
+
+理赔摘要移除“拒赔案件”和“事故概率”卡片，仅保留报案量与赔付金额相关指标。该 UI 调整不改变 API 字段、统计逻辑或演示/测试/生产数据来源。
+
 ## 2026-11-25 前端性能 Phase 1（工作区未提交）
 
 - 理赔排行行拆为 `React.memo` 组件，列表过滤和进度条最大值使用 `useMemo`，事件与节点注册回调稳定化。排行行 hover/focus 不再更新 `Workspace` 的 React state；`:hover` / `:focus-visible` 复用原 `.is-active` 的边框、背景和内阴影，地图高亮通过 `MapHandle.highlight()` 命令式更新 `setFilter`。地图 hover 仍回写排行状态并按需滚动到对应地区，双向联动未删除。
